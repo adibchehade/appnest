@@ -65,6 +65,20 @@ Write-Host "  info  $($noHomepage.Count) entries have no homepage" -ForegroundCo
 $noId = @($catalog | Where-Object { -not $_.id -and -not $_.detect })
 Test-Case -Name 'every entry is installable or explicitly detected' -Condition ($noId.Count -eq 0)
 
+# --- native command handling ----------------------------------------------
+# winget writes warnings to stderr on machines with a broken Store source.
+# Under $ErrorActionPreference = 'Stop' that used to abort the whole run, so
+# it is worth proving the native helper copes.
+$nativeOutput = $null
+try {
+    $nativeOutput = Invoke-Native -Exe $env:ComSpec -Arguments @('/c', 'echo apptest-warning 1>&2')
+    Test-Case -Name 'stderr from a native command does not abort' `
+        -Condition ($nativeOutput -join '' -like '*apptest-warning*')
+} catch {
+    Write-Host "  FAIL  stderr from a native command aborted: $($_.Exception.Message)" -ForegroundColor Red
+    $failures++
+}
+
 # --- winget ----------------------------------------------------------------
 $winget = Get-WingetExe
 Test-Case -Name 'winget is discoverable' -Condition ([bool]$winget) -Detail "(not found)"

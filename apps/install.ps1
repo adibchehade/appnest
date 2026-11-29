@@ -127,12 +127,36 @@ function Confirm {
 # winget discovery and bootstrap
 # --------------------------------------------------------------------------
 
+# Runs a native command and returns its output as strings.
+#
+# Windows PowerShell turns anything a native command writes to stderr into a
+# terminating error when $ErrorActionPreference is 'Stop', and winget writes
+# warnings to stderr on plenty of perfectly healthy machines (a broken
+# Microsoft Store source is the usual one). The error preference is lowered
+# for the duration of the call so those warnings are collected as text
+# instead of aborting the run.
+function Invoke-Native {
+    param(
+        [Parameter(Mandatory)][string]$Exe,
+        [string[]]$Arguments = @()
+    )
+    $previous = $ErrorActionPreference
+    try {
+        $ErrorActionPreference = 'Continue'
+        $output = & $Exe @Arguments 2>&1
+        return ,@($output | ForEach-Object { [string]$_ })
+    } finally {
+        $ErrorActionPreference = $previous
+    }
+}
+
 function Test-WingetExe {
     param([string]$Path)
     if (-not $Path -or -not (Test-Path -LiteralPath $Path)) { return $false }
     try {
-        $wingetVersion = & $Path --version 2>$null | Select-Object -First 1
-        return ([string]$wingetVersion -match '^\s*v?\d+\.')
+        $output = Invoke-Native -Exe $Path -Arguments @('--version')
+        $version = ($output | Select-Object -First 1)
+        return ([string]$version -match '^\s*v?\d+\.')
     } catch {
         return $false
     }
@@ -288,8 +312,7 @@ function Get-WingetLines {
     param([string[]]$WingetArgs)
     if (-not $script:winget) { return @() }
     try {
-        $output = & $script:winget @WingetArgs 2>&1
-        return @($output | ForEach-Object { [string]$_ })
+        return @(Invoke-Native -Exe $script:winget -Arguments $WingetArgs)
     } catch {
         return @()
     }
@@ -372,7 +395,15 @@ function Invoke-WingetAction {
     Write-Rule
 
     $global:LASTEXITCODE = 0
-    & $script:winget @WingetArgs
+    $previous = $ErrorActionPreference
+    try {
+        # Same reason as Invoke-Native: winget's stderr warnings must not
+        # abort an install halfway through.
+        $ErrorActionPreference = 'Continue'
+        & $script:winget @WingetArgs
+    } finally {
+        $ErrorActionPreference = $previous
+    }
     $code = $LASTEXITCODE
 
     Write-Host ''
@@ -537,7 +568,7 @@ function Invoke-Main {
         }
         $script:winget = Get-WingetExe
     }
-    Write-Status ("  winget: " + (& $script:winget --version | Select-Object -First 1)) 'DarkGray'
+    Write-Status ("  winget: " + ((Invoke-Native -Exe $script:winget -Arguments @('--version')) | Select-Object -First 1)) 'DarkGray'
 
     $catalog = Get-Catalog
     if (-not $catalog -or $catalog.Count -eq 0) {
