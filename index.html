@@ -103,7 +103,7 @@
   </p>
 
   <div class="command">
-    <code><span class="ps">PS></span> irm __DOMAIN__/t | iex</code>
+    <code><span class="ps">PS></span> irm https://adibchehade.github.io/appnest/t | iex</code>
     <button class="copy" id="copy">Copy</button>
   </div>
   <p class="hint">Paste into PowerShell on Windows. It asks for admin rights once, then opens the menu.</p>
@@ -129,7 +129,7 @@
   <section>
     <h2>How it works</h2>
     <ol>
-      <li>The one-liner fetches a small launcher from <code class="inline">/__DOMAIN__/t</code>.</li>
+      <li>The one-liner fetches a small launcher from <code class="inline">/https://adibchehade.github.io/appnest/t</code>.</li>
       <li>The launcher pulls <code class="inline">install.ps1</code> and the app catalog from GitHub.</li>
       <li>AppNest checks <code class="inline">winget</code> for what is installed, then draws the menu.</li>
     </ol>
@@ -148,16 +148,16 @@
   </section>
 
   <footer>
-    <a href="__REPO_URL__">Source on GitHub</a>
-    <a href="__REPO_URL__/blob/main/apps/apps.json">App catalog</a>
-    <a href="__REPO_URL__/blob/main/apps/install.ps1">install.ps1</a>
+    <a href="https://github.com/adibchehade/appnest">Source on GitHub</a>
+    <a href="https://github.com/adibchehade/appnest/blob/main/apps/apps.json">App catalog</a>
+    <a href="https://github.com/adibchehade/appnest/blob/main/apps/install.ps1">install.ps1</a>
   </footer>
 
 </div>
 <script>
   document.getElementById('copy').addEventListener('click', function () {
     var button = this;
-    var text = 'irm __DOMAIN__/t | iex';
+    var text = 'irm https://adibchehade.github.io/appnest/t | iex';
     navigator.clipboard.writeText(text).then(function () {
       button.textContent = 'Copied';
       setTimeout(function () { button.textContent = 'Copy'; }, 1600);

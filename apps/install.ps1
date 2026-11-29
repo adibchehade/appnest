@@ -14,7 +14,7 @@
     at runtime, so the catalog can be updated without touching this file.
 
 .EXAMPLE
-    irm https://raw.githubusercontent.com/__OWNER__/__REPO__/main/apps/install.ps1 | iex
+    irm https://raw.githubusercontent.com/adibchehade/appnest/main/apps/install.ps1 | iex
 
 .EXAMPLE
     powershell -ExecutionPolicy RemoteSigned -File .\install.ps1
@@ -39,13 +39,13 @@ $ErrorActionPreference = 'Stop'
 
 $AppName     = 'AppNest'
 $AppVersion  = '1.0.0'
-$HomepageUrl = 'https://github.com/__OWNER__/__REPO__'
+$HomepageUrl = 'https://github.com/adibchehade/appnest'
 
 # Where the launcher and the catalog live. The launcher (t/index.html) sets
 # APPNEST_BASE before running this script, so the catalog always comes from
 # the same place the script itself came from. This is the fallback used when
 # the script is run on its own.
-$DefaultBaseUrl = 'https://raw.githubusercontent.com/__OWNER__/__REPO__/main'
+$DefaultBaseUrl = 'https://raw.githubusercontent.com/adibchehade/appnest/main'
 
 # Used when apps.json cannot be reached (offline, or the file was removed).
 $FallbackCatalog = @'

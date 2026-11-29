@@ -19,7 +19,7 @@ your everyday Windows apps from one text menu, without memorising package IDs.
 Open PowerShell and paste:
 
 ```powershell
-irm __DOMAIN__/t | iex
+irm https://adibchehade.github.io/appnest/t | iex
 ```
 
 The launcher is a two-line script: it points at `apps/install.ps1` in this repository, which
@@ -31,14 +31,14 @@ AppNest downloads and runs. Nothing is installed until you pick an app from the 
 and open source, so read it first:
 
 ```powershell
-irm __DOMAIN__/t                      # shows the launcher, runs nothing
-irm __REPO_RAW__/apps/install.ps1     # shows the full installer
+irm https://adibchehade.github.io/appnest/t                      # shows the launcher, runs nothing
+irm https://raw.githubusercontent.com/adibchehade/appnest/main/apps/install.ps1     # shows the full installer
 ```
 
 You can also run it from a clone, no piping involved:
 
 ```powershell
-git clone __REPO_URL__ appnest
+git clone https://github.com/adibchehade/appnest appnest
 powershell -ExecutionPolicy RemoteSigned -File .\appnest\apps\install.ps1
 ```
 
@@ -89,7 +89,7 @@ at run time and caches nothing.
 ## How the one-liner works
 
 ```
-irm __DOMAIN__/t | iex
+irm https://adibchehade.github.io/appnest/t | iex
        |
        v
   GET /t/                     <- this repository, served by GitHub Pages
