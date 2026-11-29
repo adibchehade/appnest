@@ -61,9 +61,44 @@ Test-Case -Name 'no duplicate names'         -Condition ($duplicateNames.Count -
 $noHomepage = @($catalog | Where-Object { -not $_.homepage })
 Write-Host "  info  $($noHomepage.Count) entries have no homepage" -ForegroundColor DarkGray
 
-# Every entry must be installable by winget, or explicitly not in winget.
-$noId = @($catalog | Where-Object { -not $_.id -and -not $_.detect })
-Test-Case -Name 'every entry is installable or explicitly detected' -Condition ($noId.Count -eq 0)
+# Every entry needs at least one way to install it.
+function Test-HasSource {
+    param($App)
+    return ([bool]$App.id -or [bool]$App.ids -or [bool]$App.githubinstaller -or
+            [bool]$App.installer -or [bool]$App.store -or [bool]$App.web)
+}
+$sourceless = @($catalog | Where-Object { -not (Test-HasSource $_) })
+Test-Case -Name 'every entry has an install source' -Condition ($sourceless.Count -eq 0) `
+    -Detail "($($sourceless.Count) without one)"
+
+# A GitHub installer without an asset pattern would never match anything.
+$noAsset = @($catalog | Where-Object { $_.githubinstaller -and -not $_.asset })
+Test-Case -Name 'every GitHub installer has an asset pattern' -Condition ($noAsset.Count -eq 0) `
+    -Detail "($($noAsset.Count) without one)"
+
+# An entry that has no winget ID needs a way to be detected instead - unless
+# it is a web app, which is never installed locally.
+$noDetect = @($catalog | Where-Object {
+    -not $_.id -and -not $_.ids -and -not $_.detect -and -not $_.web
+})
+Test-Case -Name 'every locally installed entry has a detect string' -Condition ($noDetect.Count -eq 0) `
+    -Detail "($($noDetect.Count) without one)"
+
+# The ids array form has to survive the JSON round trip.
+$multi = @($catalog | Where-Object { $_.ids -and @($_.ids).Count -gt 1 })
+Test-Case -Name 'multi-package entries keep their id list' -Condition ($multi.Count -gt 0)
+foreach ($entry in $multi) {
+    $resolved = Get-AppPackageIds -App $entry
+    if (@($resolved).Count -ne @($entry.ids).Count) {
+        Test-Case -Name ("id list survives for " + $entry.name) -Condition $false
+    }
+}
+
+$categories = @($catalog | Group-Object -Property category)
+Write-Host "  info  $($categories.Count) categories" -ForegroundColor DarkGray
+foreach ($group in ($categories | Sort-Object Name)) {
+    Write-Host ("        {0,-24} {1}" -f $group.Name, $group.Count) -ForegroundColor DarkGray
+}
 
 # --- native command handling ----------------------------------------------
 # winget writes warnings to stderr on machines with a broken Store source.
@@ -158,8 +193,8 @@ if ($winget) {
     }
     Test-Case -Name 'menu: list-and-quit returns cleanly' -Condition ($result -eq 0) -Detail "(got '$result')"
 
-    # 1 = install an app, pick the first entry, decline the confirmation, 5 = quit
-    $script:Answers = @('1', '1', 'n', '5')
+    # 1 = install an app, pick a category, pick the first app, decline, 5 = quit
+    $script:Answers = @('1', '1', '1', 'n', '5')
     try {
         $result = Invoke-Main
         Test-Case -Name 'menu: install flow returns cleanly' -Condition ($result -eq 0) -Detail "(got '$result')"
@@ -168,13 +203,23 @@ if ($winget) {
         $failures++
     }
 
-    # 3 = uninstall an app, pick the first installed entry, decline, 5 = quit
-    $script:Answers = @('3', '1', 'n', '5')
+    # 3 = uninstall an app, pick a category, pick the first app, decline, 5 = quit
+    $script:Answers = @('3', '1', '1', 'n', '5')
     try {
         $result = Invoke-Main
         Test-Case -Name 'menu: uninstall flow returns cleanly' -Condition ($result -eq 0) -Detail "(got '$result')"
     } catch {
         Write-Host "  FAIL  uninstall flow raised: $($_.Exception.Message)" -ForegroundColor Red
+        $failures++
+    }
+
+    # Backing out of the category list must return to the main menu.
+    $script:Answers = @('1', 'q', '5')
+    try {
+        $result = Invoke-Main
+        Test-Case -Name 'menu: backing out of the picker returns cleanly' -Condition ($result -eq 0) -Detail "(got '$result')"
+    } catch {
+        Write-Host "  FAIL  picker back-out raised: $($_.Exception.Message)" -ForegroundColor Red
         $failures++
     }
 

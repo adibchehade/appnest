@@ -44,7 +44,7 @@ powershell -ExecutionPolicy RemoteSigned -File .\appnest\apps\install.ps1
 
 ## What it does
 
-- **Install an app** from a catalog of ~70 apps, grouped by category
+- **Install an app** from a catalog of ~105 apps, grouped into 16 categories
 - **Update all apps** with one `winget upgrade --all`
 - **Uninstall an app** from the same catalog
 - **Show status** for every app in the catalog: installed, not installed, or update available
@@ -53,7 +53,9 @@ powershell -ExecutionPolicy RemoteSigned -File .\appnest\apps\install.ps1
 - Uses **only the official `winget` source**, so a broken Microsoft Store source does not block
   anything
 
-Every install goes through winget. AppNest does not bundle, mirror or re-host any installer.
+Most apps install through winget. A few are not in winget at all — those are downloaded from the
+vendor or from a GitHub release, run, and then cleaned up. AppNest does not bundle, mirror or
+re-host any installer.
 
 ## Requirements
 
@@ -69,15 +71,39 @@ The catalog is [`apps/apps.json`](apps/apps.json) — one JSON object per app:
 { "name": "VLC", "id": "VideoLAN.VLC", "category": "Media", "homepage": "https://www.videolan.org/vlc/" }
 ```
 
-| Field       | Required | Meaning                                                              |
-| ----------- | -------- | -------------------------------------------------------------------- |
-| `name`      | yes      | Shown in the menu                                                     |
-| `id`        | no       | The winget package ID. Without it, the app is listed but not installable |
-| `category`  | yes      | Heading the app is listed under                                        |
-| `homepage`  | no       | Vendor page, opened when an install fails or the app is not in winget |
-| `detect`    | no       | Text to look for in the installed-app list, for apps outside winget   |
+| Field            | Meaning                                                                       |
+| ---------------- | ----------------------------------------------------------------------------- |
+| `name`           | Shown in the menu                                                              |
+| `category`       | Heading the app is listed under                                                |
+| `id`             | The winget package ID                                                          |
+| `ids`            | Several winget package IDs, all installed by one entry                         |
+| `githubinstaller` | `owner/repo` to install from the latest GitHub release                        |
+| `asset`          | Regex matching the release asset to download (needed with `githubinstaller`)   |
+| `exe`            | The executable to run inside a downloaded `.zip`                               |
+| `installer`      | A direct download URL                                                          |
+| `mirrors`        | Alternative URLs to try if the first download fails                            |
+| `args`           | Arguments passed to the installer                                              |
+| `store`          | A Microsoft Store product ID                                                   |
+| `web`            | A web app — opens the URL, nothing to install                                  |
+| `detect`         | Text to match in the installed-app list, for apps outside winget               |
+| `homepage`       | Vendor page, opened when an install fails                                      |
 
-To find an ID:
+An entry needs at least one install source. Examples:
+
+```json
+{ "name": "Visual C++ 2015-2022 (x64 + x86)",
+  "ids": ["Microsoft.VCRedist.2015+.x64", "Microsoft.VCRedist.2015+.x86"],
+  "category": "Visual C++ Runtimes" }
+
+{ "name": "RustDesk", "githubinstaller": "rustdesk/rustdesk",
+  "asset": "^rustdesk-[\\d.]+-x86_64\\.exe$", "args": "--silent-install",
+  "detect": "RustDesk", "category": "Remote Desktop" }
+
+{ "name": "Epic Privacy Browser", "installer": "https://cdn.epicbrowser.com/winsetup/EpicSetup.exe",
+  "args": "/silent /install", "detect": "Epic Privacy Browser", "category": "Browsers" }
+```
+
+To find a winget ID:
 
 ```powershell
 winget search <name> --source winget
@@ -85,6 +111,13 @@ winget search <name> --source winget
 
 Push the change and the catalog updates by itself — `install.ps1` fetches `apps.json` from GitHub
 at run time and caches nothing.
+
+### A note on the catalog
+
+Every winget ID in the catalog is checked against the live winget index, and every GitHub asset
+pattern is checked against the real release assets. Two entries that upstream carried were dropped
+because they could not work: a repository that no longer exists, and one whose release ships a
+Python package rather than the Windows installer its pattern was looking for.
 
 ## How the one-liner works
 

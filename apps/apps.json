@@ -1,4 +1,14 @@
 [
+  { "name": "Claude",                "id": "Anthropic.Claude",                 "category": "AI",                   "homepage": "https://claude.ai/download" },
+
+  { "name": "GoLogin",               "id": "Gologin.Gologin",                  "category": "Antidetect Browsers",  "homepage": "https://gologin.com/download/" },
+  { "name": "AdsPower",              "id": "AdsPower.AdsPower",                "category": "Antidetect Browsers",  "homepage": "https://www.adspower.com/download" },
+  { "name": "RoxyBrowser",           "id": "RoxyBrowser.RoxyBrowser",          "category": "Antidetect Browsers",  "homepage": "https://roxybrowser.com" },
+  { "name": "Multilogin",            "category": "Antidetect Browsers", "detect": "Multilogin", "installer": "https://cdn-mlx-prod.multiloginapp.com/desktop/latest/desktop-multilogin-amd64.exe", "homepage": "https://multilogin.com/download/" },
+  { "name": "BrProxies",             "category": "Antidetect Browsers", "detect": "BrProxies", "githubinstaller": "hoatv2211/BrProxies", "asset": "_x64_en-US\\.msi$", "args": "/quiet /norestart", "homepage": "https://github.com/hoatv2211/BrProxies" },
+  { "name": "ShardBrowser",          "category": "Antidetect Browsers", "detect": "ShardBrowser", "installer": "https://github.com/ProxyShard/ShardBrowser/releases/latest/download/ShardBrowser-Launcher-portable-win-x64.exe", "homepage": "https://github.com/ProxyShard/ShardBrowser/releases" },
+  { "name": "Camoufox",              "category": "Antidetect Browsers", "detect": "Camoufox", "githubinstaller": "daijro/camoufox", "asset": "win\\.x86_64\\.zip$", "exe": "camoufox.exe", "homepage": "https://github.com/daijro/camoufox/releases" },
+
   { "name": "Firefox",                "id": "Mozilla.Firefox",                    "category": "Browsers",      "homepage": "https://www.mozilla.org/firefox/" },
   { "name": "Brave",                  "id": "Brave.Brave",                        "category": "Browsers",      "homepage": "https://brave.com/" },
   { "name": "Google Chrome",          "id": "Google.Chrome",                      "category": "Browsers",      "homepage": "https://www.google.com/chrome/" },
@@ -8,13 +18,12 @@
   { "name": "Tor Browser",            "id": "TorProject.TorBrowser",              "category": "Browsers",      "homepage": "https://www.torproject.org/download/" },
   { "name": "LibreWolf",              "id": "LibreWolf.LibreWolf",                "category": "Browsers",      "homepage": "https://librewolf.net/" },
   { "name": "Ungoogled Chromium",     "id": "eloston.ungoogled-chromium",         "category": "Browsers",      "homepage": "https://github.com/ungoogled-software/ungoogled-chromium-binaries" },
-  { "name": "Epic Privacy Browser",   "category": "Browsers", "detect": "Epic Privacy Browser", "homepage": "https://www.epicbrowser.com/" },
+  { "name": "Floorp",                 "id": "Ablaze.Floorp",                      "category": "Browsers",      "homepage": "https://floorp.app" },
+  { "name": "Epic Privacy Browser",   "category": "Browsers", "detect": "Epic Privacy Browser", "installer": "https://cdn.epicbrowser.com/winsetup/EpicSetup.exe", "mirrors": ["https://cdn.epicbrowser.com/epicsetup.exe"], "args": "/silent /install", "homepage": "https://www.epicbrowser.com/" },
 
   { "name": "Visual Studio Code",     "id": "Microsoft.VisualStudioCode",         "category": "Development",   "homepage": "https://code.visualstudio.com/" },
   { "name": "Visual Studio 2022",     "id": "Microsoft.VisualStudio.2022.Community", "category": "Development", "homepage": "https://visualstudio.microsoft.com/" },
   { "name": "Git",                    "id": "Git.Git",                            "category": "Development",   "homepage": "https://git-scm.com/" },
-  { "name": "Node.js LTS",            "id": "OpenJS.NodeJS.LTS",                  "category": "Development",   "homepage": "https://nodejs.org/" },
-  { "name": "Python 3.12",            "id": "Python.Python.3.12",                 "category": "Development",   "homepage": "https://www.python.org/" },
   { "name": "Go",                     "id": "GoLang.Go",                          "category": "Development",   "homepage": "https://go.dev/" },
   { "name": "Rustup",                 "id": "Rustlang.Rustup",                    "category": "Development",   "homepage": "https://rustup.rs/" },
   { "name": "Docker Desktop",         "id": "Docker.DockerDesktop",               "category": "Development",   "homepage": "https://www.docker.com/products/docker-desktop/" },
@@ -29,6 +38,19 @@
   { "name": "WinSCP",                 "id": "WinSCP.WinSCP",                      "category": "Development",   "homepage": "https://winscp.net/" },
   { "name": "PuTTY",                  "id": "PuTTY.PuTTY",                        "category": "Development",   "homepage": "https://www.chiark.greenend.org.uk/~sgtatham/putty/" },
 
+  { "name": "Internet Download Manager", "id": "Tonec.InternetDownloadManager",   "category": "Downloads",     "homepage": "https://www.internetdownloadmanager.com/download.html" },
+  { "name": "AB Download Manager",    "id": "amir1376.ABDownloadManager",          "category": "Downloads",     "homepage": "https://abdownloadmanager.com" },
+  { "name": "Free Download Manager",  "id": "SoftDeluxe.FreeDownloadManager",      "category": "Downloads",     "homepage": "https://www.freedownloadmanager.org" },
+  { "name": "Mister Download Manager", "category": "Downloads", "detect": "Mister Download Manager", "githubinstaller": "anefzaoui/misterdownloadmanager", "asset": "-setup\\.exe$", "args": "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /ALLUSERS", "homepage": "https://github.com/anefzaoui/misterdownloadmanager/releases" },
+
+  { "name": "Steam",                  "id": "Valve.Steam",                        "category": "Gaming",        "homepage": "https://store.steampowered.com/" },
+  { "name": "Epic Games Launcher",    "id": "EpicGames.EpicGamesLauncher",        "category": "Gaming",        "homepage": "https://store.epicgames.com/" },
+  { "name": "GOG Galaxy",             "id": "GOG.Galaxy",                         "category": "Gaming",        "homepage": "https://www.gog.com/galaxy" },
+  { "name": "EA app",                 "id": "ElectronicArts.EADesktop",           "category": "Gaming",        "homepage": "https://www.ea.com/apps" },
+  { "name": "itch.io",                "id": "ItchIo.Itch",                        "category": "Gaming",        "homepage": "https://itch.io/" },
+  { "name": "Minecraft Launcher",     "id": "Mojang.MinecraftLauncher",           "category": "Gaming",        "homepage": "https://www.minecraft.net/" },
+  { "name": "Ubisoft Connect",        "id": "Ubisoft.Connect",                    "category": "Gaming",        "homepage": "https://www.ubisoft.com/connect" },
+
   { "name": "VLC media player",       "id": "VideoLAN.VLC",                       "category": "Media",         "homepage": "https://www.videolan.org/vlc/" },
   { "name": "Spotify",                "id": "Spotify.Spotify",                    "category": "Media",         "homepage": "https://www.spotify.com/download/" },
   { "name": "Audacity",               "id": "Audacity.Audacity",                  "category": "Media",         "homepage": "https://www.audacityteam.org/" },
@@ -42,6 +64,10 @@
   { "name": "yt-dlp",                 "id": "yt-dlp.yt-dlp",                      "category": "Media",         "homepage": "https://github.com/yt-dlp/yt-dlp" },
   { "name": "foobar2000",             "id": "PeterPawlowski.foobar2000",          "category": "Media",         "homepage": "https://www.foobar2000.org/" },
 
+  { "name": "Proxifier",              "id": "VentoByte.Proxifier",                "category": "Network",       "homepage": "https://www.proxifier.com/download/" },
+  { "name": "OpenVPN",                "id": "OpenVPNTechnologies.OpenVPN",        "category": "Network",       "homepage": "https://openvpn.net/community-downloads/" },
+  { "name": "9Proxy",                 "category": "Network", "detect": "9proxy", "installer": "https://static.9proxy-cdn.net/download/latest/windows/9proxy-windows-installer.exe", "homepage": "https://9proxy.com" },
+
   { "name": "Obsidian",               "id": "Obsidian.Obsidian",                  "category": "Productivity",  "homepage": "https://obsidian.md/" },
   { "name": "Logseq",                 "id": "Logseq.Logseq",                      "category": "Productivity",  "homepage": "https://logseq.com/" },
   { "name": "Zotero",                 "id": "DigitalScholar.Zotero",              "category": "Productivity",  "homepage": "https://www.zotero.org/" },
@@ -50,12 +76,30 @@
   { "name": "Notion",                 "id": "Notion.Notion",                      "category": "Productivity",  "homepage": "https://www.notion.com/desktop" },
   { "name": "LibreOffice",            "id": "TheDocumentFoundation.LibreOffice",  "category": "Productivity",  "homepage": "https://www.libreoffice.org/" },
   { "name": "ONLYOFFICE",             "id": "ONLYOFFICE.DesktopEditors",          "category": "Productivity",  "homepage": "https://www.onlyoffice.com/" },
+  { "name": "Microsoft 365",           "id": "Microsoft.Office",                   "category": "Productivity",  "homepage": "https://www.microsoft.com/microsoft-365" },
+
   { "name": "Thunderbird",            "id": "Mozilla.Thunderbird",                "category": "Communication", "homepage": "https://www.thunderbird.net/" },
   { "name": "Discord",                "id": "Discord.Discord",                    "category": "Communication", "homepage": "https://discord.com/download" },
   { "name": "Slack",                  "id": "SlackTechnologies.Slack",            "category": "Communication", "homepage": "https://slack.com/downloads/windows" },
   { "name": "Telegram",               "id": "Telegram.TelegramDesktop",           "category": "Communication", "homepage": "https://desktop.telegram.org/" },
   { "name": "Microsoft Outlook",      "id": "Microsoft.Outlook",                  "category": "Communication", "homepage": "https://www.microsoft.com/microsoft-365/outlook/outlook-for-windows" },
-  { "name": "Microsoft 365",           "id": "Microsoft.Office",                   "category": "Productivity",  "homepage": "https://www.microsoft.com/microsoft-365" },
+
+  { "name": "AnyDesk",                "id": "AnyDesk.AnyDesk",                    "category": "Remote Desktop", "homepage": "https://anydesk.com/download" },
+  { "name": "UltraViewer",            "id": "DucFabulous.UltraViewer",            "category": "Remote Desktop", "homepage": "https://www.ultraviewer.net/en/download.html" },
+  { "name": "RustDesk",               "category": "Remote Desktop", "detect": "RustDesk", "githubinstaller": "rustdesk/rustdesk", "asset": "^rustdesk-[\\d.]+-x86_64\\.exe$", "args": "--silent-install", "homepage": "https://rustdesk.com" },
+
+  { "name": "Python 3.12",            "id": "Python.Python.3.12",                 "category": "Runtimes",      "homepage": "https://www.python.org/" },
+  { "name": "Python 3.13",            "id": "Python.Python.3.13",                 "category": "Runtimes",      "homepage": "https://www.python.org/downloads/windows/" },
+  { "name": "Node.js (LTS)",          "id": "OpenJS.NodeJS.LTS",                  "category": "Runtimes",      "homepage": "https://nodejs.org" },
+  { "name": "Edge WebView2 Runtime",  "id": "Microsoft.EdgeWebView2Runtime",      "category": "Runtimes",      "homepage": "https://developer.microsoft.com/microsoft-edge/webview2/" },
+  { "name": ".NET 10 Desktop Runtime", "id": "Microsoft.DotNet.DesktopRuntime.10", "category": "Runtimes",      "homepage": "https://dotnet.microsoft.com/download/dotnet/10.0" },
+
+  { "name": "Burp Suite Community",   "category": "Security", "detect": "Burp Suite Community", "installer": "https://portswigger-cdn.net/burp/releases/download?product=community&type=WindowsX64", "args": "-q", "homepage": "https://portswigger.net/burp/releases" },
+
+  { "name": "Netflix",                "category": "Streaming", "store": "9WZDNCRFJ3TJ", "detect": "Netflix", "homepage": "https://apps.microsoft.com/detail/9wzdncrfj3tj" },
+  { "name": "Shahid",                 "category": "Streaming", "web": "https://shahid.mbc.net", "homepage": "https://shahid.mbc.net" },
+  { "name": "XtreamPlayer",           "category": "Streaming", "detect": "XtreamPlayer", "installer": "https://xtreamplayer.com/download/windows/XtreamPlayer-Setup-4.3.0.exe", "homepage": "https://xtreamplayer.com" },
+  { "name": "Stream-Tube-Desktop",    "category": "Streaming", "detect": "StreamTube", "githubinstaller": "Avaneesh-Inamdar/Stream-Tube-Desktop", "asset": "-setup\\.exe$", "args": "/silent", "homepage": "https://github.com/Avaneesh-Inamdar/Stream-Tube-Desktop" },
 
   { "name": "7-Zip",                  "id": "7zip.7zip",                         "category": "Utilities",     "homepage": "https://www.7-zip.org/" },
   { "name": "WinRAR",                 "id": "RARLab.WinRAR",                     "category": "Utilities",     "homepage": "https://www.rarlab.com/" },
@@ -66,12 +110,13 @@
   { "name": "Sysinternals Suite",     "id": "Microsoft.Sysinternals.Suite",       "category": "Utilities",     "homepage": "https://learn.microsoft.com/sysinternals/downloads" },
   { "name": "Revo Uninstaller",       "id": "RevoUninstaller.RevoUninstaller",    "category": "Utilities",     "homepage": "https://www.revouninstaller.com/" },
   { "name": "Geek Uninstaller",       "id": "GeekUninstaller.GeekUninstaller",    "category": "Utilities",     "homepage": "https://geekuninstaller.com/" },
+  { "name": "CCleaner",               "id": "Piriform.CCleaner",                  "category": "Utilities",     "homepage": "https://www.ccleaner.com/ccleaner/download" },
 
-  { "name": "Steam",                  "id": "Valve.Steam",                        "category": "Gaming",        "homepage": "https://store.steampowered.com/" },
-  { "name": "Epic Games Launcher",    "id": "EpicGames.EpicGamesLauncher",        "category": "Gaming",        "homepage": "https://store.epicgames.com/" },
-  { "name": "GOG Galaxy",             "id": "GOG.Galaxy",                         "category": "Gaming",        "homepage": "https://www.gog.com/galaxy" },
-  { "name": "EA app",                 "id": "ElectronicArts.EADesktop",           "category": "Gaming",        "homepage": "https://www.ea.com/apps" },
-  { "name": "itch.io",                "id": "ItchIo.Itch",                        "category": "Gaming",        "homepage": "https://itch.io/" },
-  { "name": "Minecraft Launcher",     "id": "Mojang.MinecraftLauncher",           "category": "Gaming",        "homepage": "https://www.minecraft.net/" },
-  { "name": "Ubisoft Connect",        "id": "Ubisoft.Connect",                    "category": "Gaming",        "homepage": "https://www.ubisoft.com/connect" }
+  { "name": "All Visual C++ (2005-2022)", "ids": ["Microsoft.VCRedist.2015+.x64", "Microsoft.VCRedist.2015+.x86", "Microsoft.VCRedist.2013.x64", "Microsoft.VCRedist.2013.x86", "Microsoft.VCRedist.2012.x64", "Microsoft.VCRedist.2012.x86", "Microsoft.VCRedist.2010.x64", "Microsoft.VCRedist.2010.x86", "Microsoft.VCRedist.2008.x64", "Microsoft.VCRedist.2008.x86", "Microsoft.VCRedist.2005.x64", "Microsoft.VCRedist.2005.x86"], "category": "Visual C++ Runtimes", "homepage": "https://learn.microsoft.com/cpp/windows/latest-supported-vc-redist" },
+  { "name": "Visual C++ 2015-2022 (x64 + x86)", "ids": ["Microsoft.VCRedist.2015+.x64", "Microsoft.VCRedist.2015+.x86"], "category": "Visual C++ Runtimes", "homepage": "https://learn.microsoft.com/cpp/windows/latest-supported-vc-redist" },
+  { "name": "Visual C++ 2013 (x64 + x86)", "ids": ["Microsoft.VCRedist.2013.x64", "Microsoft.VCRedist.2013.x86"], "category": "Visual C++ Runtimes", "homepage": "https://learn.microsoft.com/cpp/windows/latest-supported-vc-redist" },
+  { "name": "Visual C++ 2012 (x64 + x86)", "ids": ["Microsoft.VCRedist.2012.x64", "Microsoft.VCRedist.2012.x86"], "category": "Visual C++ Runtimes", "homepage": "https://learn.microsoft.com/cpp/windows/latest-supported-vc-redist" },
+  { "name": "Visual C++ 2010 (x64 + x86)", "ids": ["Microsoft.VCRedist.2010.x64", "Microsoft.VCRedist.2010.x86"], "category": "Visual C++ Runtimes", "homepage": "https://learn.microsoft.com/cpp/windows/latest-supported-vc-redist" },
+  { "name": "Visual C++ 2008 (x64 + x86)", "ids": ["Microsoft.VCRedist.2008.x64", "Microsoft.VCRedist.2008.x86"], "category": "Visual C++ Runtimes", "homepage": "https://learn.microsoft.com/cpp/windows/latest-supported-vc-redist" },
+  { "name": "Visual C++ 2005 (x64 + x86)", "ids": ["Microsoft.VCRedist.2005.x64", "Microsoft.VCRedist.2005.x86"], "category": "Visual C++ Runtimes", "homepage": "https://learn.microsoft.com/cpp/windows/latest-supported-vc-redist" }
 ]

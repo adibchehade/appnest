@@ -347,23 +347,39 @@ function Get-InstalledState {
         $upgradeLines = Get-WingetLines @('upgrade', '--source', 'winget', '--accept-source-agreements', '--disable-interactivity')
     }
 
+    # Apps installed outside winget still register themselves in the Windows
+    # uninstall registry, which is how they are spotted.
+    $displayNames = Get-InstalledDisplayNames
+
     $result = @{}
     foreach ($app in $Catalog) {
         $installed = $false
         $upgradable = $false
 
-        if ($app.id) {
-            foreach ($line in $listLines) {
-                if (Test-LineHasId -Line $line -Id $app.id) { $installed = $true; break }
+        $ids = Get-AppPackageIds -App $app
+        if ($ids.Count -gt 0) {
+            foreach ($id in $ids) {
+                foreach ($line in $listLines) {
+                    if (Test-LineHasId -Line $line -Id $id) { $installed = $true; break }
+                }
+                if ($installed) { break }
             }
             if ($installed) {
-                foreach ($line in $upgradeLines) {
-                    if (Test-LineHasId -Line $line -Id $app.id) { $upgradable = $true; break }
+                foreach ($id in $ids) {
+                    foreach ($line in $upgradeLines) {
+                        if (Test-LineHasId -Line $line -Id $id) { $upgradable = $true; break }
+                    }
+                    if ($upgradable) { break }
                 }
             }
         } elseif ($app.detect) {
             foreach ($line in $listLines) {
                 if ($line -like ('*' + $app.detect + '*')) { $installed = $true; break }
+            }
+            if (-not $installed) {
+                foreach ($name in $displayNames) {
+                    if ($name -like ('*' + $app.detect + '*')) { $installed = $true; break }
+                }
             }
         }
 
@@ -379,6 +395,164 @@ function Get-InstalledState {
         }
     }
     return $result
+}
+
+# --------------------------------------------------------------------------
+# Installer sources
+# --------------------------------------------------------------------------
+#
+# A catalog entry can be installed in four different ways:
+#
+#   id / ids                winget package ID (ids installs several)
+#   githubinstaller + asset newest GitHub release asset matching a regex
+#   installer + args        a direct download URL
+#   store / web             Microsoft Store product ID, or a plain web app
+
+# Finds the newest release asset in a GitHub repository whose name matches
+# the given pattern.
+function Get-GitHubReleaseAsset {
+    param(
+        [Parameter(Mandatory)][string]$Repo,
+        [string]$Pattern = ''
+    )
+
+    $headers = @{ 'User-Agent' = 'AppNest'; 'Accept' = 'application/vnd.github+json' }
+    if ($env:GH_TOKEN) { $headers['Authorization'] = 'Bearer ' + $env:GH_TOKEN }
+
+    $uri = "https://api.github.com/repos/$Repo/releases?per_page=15"
+    $releases = @(Invoke-RestMethod -Uri $uri -Headers $headers -TimeoutSec 20 -UseBasicParsing)
+
+    foreach ($release in $releases) {
+        foreach ($asset in $release.assets) {
+            if (-not $Pattern -or $asset.name -match $Pattern) {
+                return [pscustomobject]@{
+                    Url  = $asset.browser_download_url
+                    Name = $asset.name
+                    Tag  = $release.tag_name
+                }
+            }
+        }
+    }
+    return $null
+}
+
+# Runs a downloaded installer, picking the right command for its type.
+function Install-DownloadedFile {
+    param(
+        [Parameter(Mandatory)][string]$File,
+        [string]$Arguments = '',
+        [string]$Executable = ''
+    )
+
+    $file = (Resolve-Path -LiteralPath $File).Path
+
+    # A zip has to be unpacked before the program inside it can run.
+    if ($file -match '\.zip$') {
+        $extract = Join-Path (Split-Path -Parent $file) 'extracted'
+        Expand-Archive -LiteralPath $file -DestinationPath $extract -Force
+
+        $target = $null
+        if ($Executable) {
+            $target = Get-ChildItem -Path $extract -Recurse -Filter $Executable -ErrorAction SilentlyContinue |
+                Select-Object -First 1
+        }
+        if (-not $target) {
+            $target = Get-ChildItem -Path $extract -Recurse -Filter '*.exe' -ErrorAction SilentlyContinue |
+                Select-Object -First 1
+        }
+        if (-not $target) { throw 'No executable was found inside the archive.' }
+        $file = $target.FullName
+    }
+
+    Write-Status ("  Running " + (Split-Path -Leaf $file)) 'DarkGray'
+
+    if ($file -match '\.msi$') {
+        $process = Start-Process -FilePath 'msiexec.exe' `
+            -ArgumentList "/i `"$file`" /qn /norestart" -Wait -PassThru
+        return ($process.ExitCode -eq 0)
+    }
+
+    if ($file -match '\.ps1$') {
+        $argumentList = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$file`"")
+        if ($Arguments) { $argumentList += $Arguments }
+        $process = Start-Process -FilePath 'powershell.exe' -ArgumentList $argumentList -Wait -PassThru
+        return ($process.ExitCode -eq 0)
+    }
+
+    if ($file -match '\.(bat|cmd)$') {
+        $process = Start-Process -FilePath 'cmd.exe' `
+            -ArgumentList "/c `"$file`" $Arguments" -Wait -PassThru
+        return ($process.ExitCode -eq 0)
+    }
+
+    if ($Arguments) {
+        $process = Start-Process -FilePath $file -ArgumentList $Arguments -Wait -PassThru
+    } else {
+        $process = Start-Process -FilePath $file -Wait -PassThru
+    }
+    return ($process.ExitCode -eq 0)
+}
+
+# Downloads a file to a temporary folder, runs it, and cleans up afterwards.
+function Install-FromUrl {
+    param(
+        [Parameter(Mandatory)][string[]]$Urls,
+        [string]$Arguments = '',
+        [string]$Executable = ''
+    )
+
+    $work = Join-Path $env:TEMP ('appnest-' + [Guid]::NewGuid().ToString('N'))
+    New-Item -ItemType Directory -Path $work -Force | Out-Null
+
+    try {
+        $saved = $null
+        foreach ($url in $Urls) {
+            if (-not $url) { continue }
+            $name = [IO.Path]::GetFileName(($url -split '\?')[0])
+            if (-not $name) { $name = 'download' }
+            $destination = Join-Path $work $name
+
+            Write-Status ("  Downloading " + $name) 'DarkGray'
+            $previous = $ProgressPreference
+            try {
+                $ProgressPreference = 'SilentlyContinue'
+                Invoke-WebRequest -Uri $url -OutFile $destination -UseBasicParsing -TimeoutSec 300 -ErrorAction Stop
+                $saved = $destination
+            } catch {
+                Write-Status ("  failed: " + $_.Exception.Message) 'DarkGray'
+            } finally {
+                $ProgressPreference = $previous
+            }
+            if ($saved) { break }
+        }
+
+        if (-not $saved) { throw 'The download failed.' }
+        return (Install-DownloadedFile -File $saved -Arguments $Arguments -Executable $Executable)
+    } finally {
+        Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
+    }
+}
+
+# Display names of everything registered in the Windows uninstall registry.
+# Apps installed outside winget still register themselves here, which is how
+# they are detected.
+function Get-InstalledDisplayNames {
+    $names = @()
+    $paths = @(
+        'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*',
+        'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*',
+        'HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*'
+    )
+    foreach ($path in $paths) {
+        try {
+            Get-ItemProperty -Path $path -ErrorAction SilentlyContinue |
+                Where-Object { $_.DisplayName } |
+                ForEach-Object { $names += [string]$_.DisplayName }
+        } catch {
+            # A key we cannot read is not a reason to stop.
+        }
+    }
+    return ,$names
 }
 
 # --------------------------------------------------------------------------
@@ -415,41 +589,116 @@ function Invoke-WingetAction {
     return $false
 }
 
+# The winget package IDs of a catalog entry: one, or several.
+function Get-AppPackageIds {
+    param([object]$App)
+    $ids = @()
+    if ($App.id)  { $ids += @($App.id) }
+    if ($App.ids) { $ids += @($App.ids) }
+    return ,@($ids | Where-Object { $_ } | Select-Object -Unique)
+}
+
 function Install-App {
     param([object]$App)
 
-    if (-not $App.id) {
-        Write-Status "This app is not in the winget source." 'Yellow'
-        if ($App.homepage -and (Confirm 'Open the vendor download page instead?')) {
-            Start-Process $App.homepage
+    # 1. winget - the usual case.
+    $ids = Get-AppPackageIds -App $App
+    if ($ids.Count -gt 0) {
+        $ok = $true
+        foreach ($id in $ids) {
+            $result = Invoke-WingetAction -Label ("Installing " + $App.name + "  [" + $id + "]") -WingetArgs @(
+                'install', '--id', $id, '--exact', '--source', 'winget',
+                '--accept-package-agreements', '--accept-source-agreements'
+            )
+            if (-not $result) { $ok = $false }
+        }
+        if (-not $ok -and $App.homepage) {
+            Write-Host ''
+            if (Confirm 'That failed. Open the vendor download page?') {
+                Start-Process $App.homepage
+            }
         }
         return
     }
 
-    $ok = Invoke-WingetAction -Label ("Installing " + $App.name) -WingetArgs @(
-        'install', '--id', $App.id, '--exact', '--source', 'winget',
-        '--accept-package-agreements', '--accept-source-agreements'
-    )
+    # 2. A GitHub release asset.
+    if ($App.githubinstaller) {
+        Write-Rule
+        Write-Status ("Installing " + $App.name + "  (" + $App.githubinstaller + ")") 'Cyan'
+        Write-Rule
+        try {
+            Write-Status '  Looking up the latest release...' 'DarkGray'
+            $asset = Get-GitHubReleaseAsset -Repo $App.githubinstaller -Pattern $App.asset
+            if (-not $asset) { throw ('No release asset matched "' + $App.asset + '".') }
+            Write-Status ("  Release " + $asset.Tag) 'DarkGray'
 
-    if (-not $ok -and $App.homepage) {
-        Write-Host ''
-        if (Confirm 'That failed. Open the vendor download page?') {
-            Start-Process $App.homepage
+            $ok = Install-FromUrl -Urls @($asset.Url) -Arguments $App.args -Executable $App.exe
+            if ($ok) { Write-Status 'Done.' 'Green' }
+            else    { Write-Status 'The installer reported a failure.' 'Yellow' }
+        } catch {
+            Write-Status ("  " + $_.Exception.Message) 'Red'
+            if ($App.homepage -and (Confirm 'Open the vendor download page instead?')) {
+                Start-Process $App.homepage
+            }
         }
+        return
+    }
+
+    # 3. A direct download.
+    if ($App.installer) {
+        Write-Rule
+        Write-Status ("Installing " + $App.name) 'Cyan'
+        Write-Rule
+        try {
+            $urls = @($App.installer)
+            if ($App.mirrors) { $urls += @($App.mirrors) }
+            $ok = Install-FromUrl -Urls $urls -Arguments $App.args -Executable $App.exe
+            if ($ok) { Write-Status 'Done.' 'Green' }
+            else    { Write-Status 'The installer reported a failure.' 'Yellow' }
+        } catch {
+            Write-Status ("  " + $_.Exception.Message) 'Red'
+            if ($App.homepage -and (Confirm 'Open the vendor download page instead?')) {
+                Start-Process $App.homepage
+            }
+        }
+        return
+    }
+
+    # 4. A Microsoft Store app.
+    if ($App.store) {
+        Start-Process ("ms-windows-store://pdp/?ProductId=" + $App.store)
+        return
+    }
+
+    # 5. A web app - there is nothing to install.
+    if ($App.web) {
+        Start-Process $App.web
+        return
+    }
+
+    Write-Status 'This app is not in the winget source.' 'Yellow'
+    if ($App.homepage -and (Confirm 'Open the vendor download page instead?')) {
+        Start-Process $App.homepage
     }
 }
 
 function Uninstall-App {
     param([object]$App)
 
-    if (-not $App.id) {
-        Write-Status 'This app cannot be removed from here; use Settings > Apps.' 'Yellow'
+    $ids = Get-AppPackageIds -App $App
+    if ($ids.Count -eq 0) {
+        Write-Status 'This app was not installed through winget, so it cannot be removed from here.' 'Yellow'
+        if (Confirm 'Open Programs and Features so you can remove it there?') {
+            Start-Process 'appwiz.cpl'
+        }
         return
     }
 
-    Invoke-WingetAction -Label ("Removing " + $App.name) -WingetArgs @(
-        'uninstall', '--id', $App.id, '--exact', '--source', 'winget'
-    ) | Out-Null
+    foreach ($id in $ids) {
+        Invoke-WingetAction -Label ("Removing " + $App.name + "  [" + $id + "]") -WingetArgs @(
+            'uninstall', '--id', $id, '--exact', '--source', 'winget'
+        ) | Out-Null
+    }
 }
 
 function Update-All {
@@ -470,43 +719,56 @@ function Show-AppPicker {
         [switch]$InstalledOnly
     )
 
-    $ordered = @()
-    foreach ($group in ($Catalog | Group-Object -Property category | Sort-Object Name)) {
-        $ordered += ,@{
-            Category = $group.Name
-            Apps     = @($group.Group)
-        }
-    }
-
-    $index = 1
-    $rows  = @()
+    # With a hundred-odd apps in sixteen categories, picking a category first
+    # is the only way the list stays readable.
+    $groups = @()
+    $index  = 1
 
     Write-Host ''
     Write-Status $Title 'White'
-    foreach ($group in $ordered) {
-        Write-Host ''
-        Write-Status ("  " + $group.Category) 'Cyan'
-        foreach ($app in $group.Apps) {
-            if ($InstalledOnly -and $script:State[[string]$app.name].Installed -ne $true) { continue }
-            $rows += ,@{
-                Number = $index
-                App    = $app
-            }
-            Write-Host ("   {0,3}. {1}" -f $index, $app.name)
-            $index++
+    foreach ($group in ($Catalog | Group-Object -Property category | Sort-Object Name)) {
+        $apps = @($group.Group)
+        if ($InstalledOnly) {
+            $apps = @($apps | Where-Object { $script:State[[string]$_.name].Installed -eq $true })
         }
+        if ($apps.Count -eq 0) { continue }
+        $groups += ,@{
+            Category = $group.Name
+            Apps     = $apps
+        }
+        Write-Host ("   {0,3}. {1,-28} {2,3} app(s)" -f $index, $group.Name, $apps.Count)
+        $index++
     }
 
-    if ($rows.Count -eq 0) {
+    if ($groups.Count -eq 0) {
         Write-Host ''
         Write-Status '  Nothing to show.' 'DarkGray'
         return $null
     }
 
     Write-Host ''
-    $choice = Read-Number ('Choose an app [1-{0}, q to go back]: ' -f $rows.Count) 1 $rows.Count
+    $choice = Read-Number ('Choose a category [1-{0}, q to go back]: ' -f $groups.Count) 1 $groups.Count
     if ($null -eq $choice) { return $null }
-    return $rows[$choice - 1].App
+
+    $selected = $groups[$choice - 1]
+
+    Write-Host ''
+    Write-Status ("  " + $selected.Category) 'Cyan'
+    $number = 1
+    foreach ($app in $selected.Apps) {
+        $state = $script:State[[string]$app.name]
+        $label = $state.State
+        $color = 'Gray'
+        if ($label -eq 'Installed')        { $color = 'Green' }
+        if ($label -eq 'Update available') { $color = 'Yellow' }
+        Write-Host ("   {0,3}. {1,-30} {2}" -f $number, $app.name, $label) -ForegroundColor $color
+        $number++
+    }
+
+    Write-Host ''
+    $pick = Read-Number ('Choose an app [1-{0}, q to go back]: ' -f $selected.Apps.Count) 1 $selected.Apps.Count
+    if ($null -eq $pick) { return $null }
+    return $selected.Apps[$pick - 1]
 }
 
 function Show-StatusList {
@@ -526,8 +788,15 @@ function Show-StatusList {
             if ($label -eq 'Installed')         { $color = 'Green' }
             if ($label -eq 'Update available')  { $color = 'Yellow' }
 
-            $id = if ($app.id) { $app.id } else { '' }
-            Write-Host ("   {0,-26} {1,-16} {2}" -f $app.name, $label, $id) -ForegroundColor $color
+            $ids = Get-AppPackageIds -App $app
+            if ($ids.Count -eq 0) {
+                $id = if ($app.detect) { $app.detect } else { '' }
+            } elseif ($ids.Count -gt 3) {
+                $id = "{0} +{1} more" -f $ids[0], ($ids.Count - 1)
+            } else {
+                $id = ($ids -join ', ')
+            }
+            Write-Host ("   {0,-30} {1,-16} {2}" -f $app.name, $label, $id) -ForegroundColor $color
 
             if ($state.Installed) { $installedCount++ }
             if ($state.Upgradable) { $updateCount++ }
