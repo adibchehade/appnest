@@ -112,7 +112,10 @@ Files:
 | `apps/install.ps1`       | The installer and menu                                           |
 | `apps/apps.json`         | The app catalog                                                  |
 | `index.html`             | The landing page at the domain root                             |
-| `.github/workflows/pages.yml` | Publishes the site to GitHub Pages                          |
+| `test/smoke.ps1`         | Checks the catalog, detection and menu flows                    |
+
+The site is published by GitHub Pages straight from the `main` branch, so
+everything in the repository is served as it is.
 
 ## Use your own domain
 
@@ -128,10 +131,12 @@ Files:
 
    For a subdomain such as `apps.myapp.dev`, add a `CNAME` record pointing at
    `<owner>.github.io` instead.
-3. In **Settings → Pages**, set the source to **GitHub Actions**
+3. In **Settings → Pages**, set the source to **Deploy from a branch**, branch
+   `main`, folder `/ (root)`
 4. Update the domain in `t/index.html`, `index.html` and this README
 
-The deploy workflow copies `CNAME` into the published site automatically when the file exists.
+Because the site is served straight from the repository, a `CNAME` file in the
+repository root is picked up automatically.
 
 ## License
 
