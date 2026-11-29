@@ -1,0 +1,5 @@
+# Keep line endings stable: these files are served over HTTP and run by
+# PowerShell, so LF everywhere avoids surprises.
+* text=auto eol=lf
+*.png binary
+*.ico binary

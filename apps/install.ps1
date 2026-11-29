@@ -39,8 +39,13 @@ $ErrorActionPreference = 'Stop'
 
 $AppName     = 'AppNest'
 $AppVersion  = '1.0.0'
-$CatalogUrl  = 'https://raw.githubusercontent.com/__OWNER__/__REPO__/main/apps/apps.json'
 $HomepageUrl = 'https://github.com/__OWNER__/__REPO__'
+
+# Where the launcher and the catalog live. The launcher (t/index.html) sets
+# APPNEST_BASE before running this script, so the catalog always comes from
+# the same place the script itself came from. This is the fallback used when
+# the script is run on its own.
+$DefaultBaseUrl = 'https://raw.githubusercontent.com/__OWNER__/__REPO__/main'
 
 # Used when apps.json cannot be reached (offline, or the file was removed).
 $FallbackCatalog = @'
@@ -231,6 +236,21 @@ function Install-Winget {
 # Catalog
 # --------------------------------------------------------------------------
 
+# The base URL the launcher passed in, or the built-in default. Only https
+# (and localhost, for testing) is accepted - an arbitrary URL here would mean
+# loading a catalog from somewhere the user did not ask for.
+function Resolve-BaseUrl {
+    $candidate = $env:APPNEST_BASE
+    if ($candidate) {
+        $candidate = $candidate.Trim().TrimEnd('/')
+        $isHttps   = $candidate -match '^https://[A-Za-z0-9._/-]+$'
+        $isLocal   = $candidate -match '^http://localhost(:\d+)?(/[A-Za-z0-9._/-]*)?$'
+        if ($isHttps -or $isLocal) { return $candidate }
+        Write-Status 'Ignoring an unusable APPNEST_BASE value.' 'Yellow'
+    }
+    return $DefaultBaseUrl
+}
+
 function Get-Catalog {
     # 1. A catalog sitting next to this script (running from a clone).
     if ($PSScriptRoot) {
@@ -247,12 +267,13 @@ function Get-Catalog {
 
     # 2. The catalog in the repository.
     try {
-        $url = "$CatalogUrl`?t=$([DateTime]::UtcNow.Ticks)"
+        $url = (Resolve-BaseUrl) + '/apps/apps.json?t=' + [DateTime]::UtcNow.Ticks
         $raw = Invoke-RestMethod -Uri $url -TimeoutSec 15 -UseBasicParsing
         if ($raw -is [string]) { $raw = $raw | ConvertFrom-Json }
         if ($raw) { return @($raw) }
     } catch {
-        Write-Status 'Could not reach the online catalog, using the built-in list.' 'Yellow'
+        Write-Status "Could not reach the online catalog ($($_.Exception.Message))." 'Yellow'
+        Write-Status 'Using the built-in list instead.' 'DarkGray'
     }
 
     # 3. The built-in list.

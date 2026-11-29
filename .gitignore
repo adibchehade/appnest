@@ -9,3 +9,6 @@ Thumbs.db
 
 # Logs
 *.log
+
+# Local Claude Code launch config
+.claude/
