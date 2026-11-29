@@ -1,0 +1,586 @@
+<#
+.SYNOPSIS
+    AppNest - a small menu-driven front-end for the Windows Package Manager.
+
+.DESCRIPTION
+    AppNest wraps winget in a plain-text menu so you can install, update and
+    remove the apps in the catalog without remembering package IDs.
+
+    It never downloads an installer of its own: every install goes through
+    winget, using the official winget source only. Apps that are not in winget
+    are listed with their vendor download page instead.
+
+    The catalog (apps.json) lives next to this script and is fetched from GitHub
+    at runtime, so the catalog can be updated without touching this file.
+
+.EXAMPLE
+    irm https://raw.githubusercontent.com/__OWNER__/__REPO__/main/apps/install.ps1 | iex
+
+.EXAMPLE
+    powershell -ExecutionPolicy RemoteSigned -File .\install.ps1
+
+.NOTES
+    Requires Windows 10 1809 or newer and Windows PowerShell 5.1 or PowerShell 7+.
+    Run install.ps1 for the full guide.
+#>
+
+[CmdletBinding()]
+param(
+    # Dot-source the script with -NoRun to load the functions without
+    # entering the menu (used by the test suite).
+    [switch]$NoRun
+)
+
+$ErrorActionPreference = 'Stop'
+
+# --------------------------------------------------------------------------
+# Configuration
+# --------------------------------------------------------------------------
+
+$AppName     = 'AppNest'
+$AppVersion  = '1.0.0'
+$CatalogUrl  = 'https://raw.githubusercontent.com/__OWNER__/__REPO__/main/apps/apps.json'
+$HomepageUrl = 'https://github.com/__OWNER__/__REPO__'
+
+# Used when apps.json cannot be reached (offline, or the file was removed).
+$FallbackCatalog = @'
+[
+  { "name": "Firefox",    "id": "Mozilla.Firefox",       "category": "Browsers",    "homepage": "https://www.mozilla.org/firefox/" },
+  { "name": "Brave",      "id": "Brave.Brave",           "category": "Browsers",    "homepage": "https://brave.com/" },
+  { "name": "Visual Studio Code", "id": "Microsoft.VisualStudioCode", "category": "Development", "homepage": "https://code.visualstudio.com/" },
+  { "name": "Git",        "id": "Git.Git",               "category": "Development", "homepage": "https://git-scm.com/" },
+  { "name": "7-Zip",      "id": "7zip.7zip",             "category": "Utilities",   "homepage": "https://www.7-zip.org/" },
+  { "name": "VLC",        "id": "VideoLAN.VLC",          "category": "Media",       "homepage": "https://www.videolan.org/vlc/" }
+]
+'@
+
+$script:winget = $null
+
+# --------------------------------------------------------------------------
+# Console helpers (ASCII only, so Windows PowerShell's console code page
+# never turns the output into mojibake)
+# --------------------------------------------------------------------------
+
+function Write-Rule {
+    Write-Host ('-' * 58) -ForegroundColor DarkGray
+}
+
+function Write-Banner {
+    Write-Host ''
+    Write-Host ('=' * 58) -ForegroundColor Cyan
+    Write-Host ("  {0} {1} - winget app manager" -f $AppName, $AppVersion) -ForegroundColor Cyan
+    Write-Host ('=' * 58) -ForegroundColor Cyan
+    Write-Host ''
+}
+
+function Write-Status {
+    param(
+        [Parameter(Mandatory)][AllowEmptyString()][string]$Text,
+        [ConsoleColor]$Color = 'Gray'
+    )
+    Write-Host $Text -ForegroundColor $Color
+}
+
+# Reads a line from the user and returns it trimmed. Returns $null on EOF.
+function Read-Line {
+    param([string]$Prompt)
+    try {
+        return (Read-Host $Prompt).Trim()
+    } catch {
+        return $null
+    }
+}
+
+# Reads a number from the user and returns it as an int, or $null if the
+# answer was not a number / the user cancelled.
+function Read-Number {
+    param(
+        [string]$Prompt,
+        [int]$Min,
+        [int]$Max
+    )
+    while ($true) {
+        $raw = Read-Line $Prompt
+        if ($null -eq $raw) { return $null }
+        if ($raw -eq '' -or $raw -eq 'q' -or $raw -eq 'Q') { return $null }
+        $value = 0
+        if ([int]::TryParse($raw, [ref]$value) -and $value -ge $Min -and $value -le $Max) {
+            return $value
+        }
+        Write-Status "Please enter a number between $Min and $Max (or 'q' to quit)." 'Yellow'
+    }
+}
+
+function Confirm {
+    param([string]$Question)
+    $answer = Read-Line "$Question [y/N]: "
+    if ($null -eq $answer) { return $false }
+    return ($answer -match '^(y|yes)$')
+}
+
+# --------------------------------------------------------------------------
+# winget discovery and bootstrap
+# --------------------------------------------------------------------------
+
+function Test-WingetExe {
+    param([string]$Path)
+    if (-not $Path -or -not (Test-Path -LiteralPath $Path)) { return $false }
+    try {
+        $wingetVersion = & $Path --version 2>$null | Select-Object -First 1
+        return ([string]$wingetVersion -match '^\s*v?\d+\.')
+    } catch {
+        return $false
+    }
+}
+
+function Get-WingetExe {
+    # The WindowsApps alias exists even when the App Installer package itself
+    # is missing, so the alias alone is not proof that winget works.
+    $candidates = @()
+
+    $cmd = Get-Command winget.exe -ErrorAction SilentlyContinue
+    if ($cmd) { $candidates += $cmd.Source }
+
+    if ($env:LOCALAPPDATA) {
+        $candidates += (Join-Path $env:LOCALAPPDATA 'Microsoft\WindowsApps\winget.exe')
+    }
+
+    if ($env:ProgramFiles) {
+        try {
+            $packaged = Get-ChildItem -Path (Join-Path $env:ProgramFiles 'WindowsApps') `
+                -Filter 'Microsoft.DesktopAppInstaller_*_8wekyb3d8bbwe' `
+                -Directory -ErrorAction Stop |
+                Sort-Object { try { [version](($_.Name -split '_')[1]) } catch { [version]'0.0' } } -Descending |
+                Select-Object -First 1
+            if ($packaged) { $candidates += (Join-Path $packaged.FullName 'winget.exe') }
+        } catch {
+            # WindowsApps is unreadable without permissions - not fatal.
+        }
+    }
+
+    foreach ($candidate in $candidates) {
+        if (Test-WingetExe -Path $candidate) { return $candidate }
+    }
+    return $null
+}
+
+function Install-Winget {
+    Write-Status 'winget was not found. Setting it up (this can take a minute)...' 'Yellow'
+
+    # 1. Re-register the App Installer package if it is already on the machine.
+    try {
+        Add-AppxPackage -RegisterByFamilyName -MainPackage 'Microsoft.DesktopAppInstaller_8wekyb3d8bbwe' -ErrorAction Stop | Out-Null
+        Write-Status '  Registered the existing App Installer package.' 'DarkGray'
+    } catch {
+        Write-Status '  App Installer package is not installed locally.' 'DarkGray'
+    }
+
+    $env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' +
+                [Environment]::GetEnvironmentVariable('Path', 'User') + ';' +
+                "$env:LOCALAPPDATA\Microsoft\WindowsApps"
+
+    if (Get-WingetExe) { return $true }
+
+    # 2. Install App Installer straight from Microsoft's winget-cli release.
+    #    This is the path that works on Windows Server and LTSC, where the
+    #    App Installer package is not distributed through the Store.
+    try {
+        $ProgressPreference = 'SilentlyContinue'
+        [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+
+        $tmp = Join-Path $env:TEMP ('appnest-winget-' + [Guid]::NewGuid().ToString('N'))
+        New-Item -ItemType Directory -Path $tmp -Force | Out-Null
+
+        $release = 'https://github.com/microsoft/winget-cli/releases/latest/download'
+        $deps    = Join-Path $tmp 'deps.zip'
+        $bundle  = Join-Path $tmp 'winget.msixbundle'
+
+        Write-Status '  Downloading App Installer from Microsoft...' 'DarkGray'
+        Invoke-WebRequest "$release/DesktopAppInstaller_Dependencies.zip" -OutFile $deps -UseBasicParsing -ErrorAction Stop
+        Invoke-WebRequest "$release/Microsoft.DesktopAppInstaller_8wekyb3d8bbwe.msixbundle" -OutFile $bundle -UseBasicParsing -ErrorAction Stop
+
+        $depDir = Join-Path $tmp 'deps'
+        Expand-Archive -Path $deps -DestinationPath $depDir -Force
+
+        $arch = if ($env:PROCESSOR_ARCHITECTURE -eq 'ARM64') { 'arm64' }
+                elseif ([Environment]::Is64BitOperatingSystem)    { 'x64' }
+                else                                                { 'x86' }
+
+        Get-ChildItem -Path $depDir -Recurse -Filter '*.appx' |
+            Where-Object { $_.FullName -match "\\$arch\\" -or $_.Name -match "_$arch" } |
+            ForEach-Object {
+                try {
+                    Add-AppxPackage -Path $_.FullName -ErrorAction Stop | Out-Null
+                    Write-Status "  dependency: $($_.Name)" 'DarkGray'
+                } catch {
+                    Write-Status "  skipped $($_.Name): $($_.Exception.Message)" 'DarkGray'
+                }
+            }
+
+        Write-Status '  Installing App Installer...' 'DarkGray'
+        Add-AppxPackage -Path $bundle -ErrorAction Stop | Out-Null
+    } catch {
+        Write-Status "  Could not install winget automatically: $($_.Exception.Message)" 'DarkGray'
+    }
+
+    $env:Path += ";$env:LOCALAPPDATA\Microsoft\WindowsApps"
+    return [bool](Get-WingetExe)
+}
+
+# --------------------------------------------------------------------------
+# Catalog
+# --------------------------------------------------------------------------
+
+function Get-Catalog {
+    # 1. A catalog sitting next to this script (running from a clone).
+    if ($PSScriptRoot) {
+        $local = Join-Path $PSScriptRoot 'apps.json'
+        if (Test-Path -LiteralPath $local) {
+            try {
+                $parsed = Get-Content -LiteralPath $local -Raw -Encoding UTF8 | ConvertFrom-Json
+                if ($parsed) { return @($parsed) }
+            } catch {
+                Write-Status "Local apps.json could not be parsed: $($_.Exception.Message)" 'Yellow'
+            }
+        }
+    }
+
+    # 2. The catalog in the repository.
+    try {
+        $url = "$CatalogUrl`?t=$([DateTime]::UtcNow.Ticks)"
+        $raw = Invoke-RestMethod -Uri $url -TimeoutSec 15 -UseBasicParsing
+        if ($raw -is [string]) { $raw = $raw | ConvertFrom-Json }
+        if ($raw) { return @($raw) }
+    } catch {
+        Write-Status 'Could not reach the online catalog, using the built-in list.' 'Yellow'
+    }
+
+    # 3. The built-in list.
+    return @($FallbackCatalog | ConvertFrom-Json)
+}
+
+# --------------------------------------------------------------------------
+# Installed / upgradable detection
+# --------------------------------------------------------------------------
+
+function Get-WingetLines {
+    param([string[]]$WingetArgs)
+    if (-not $script:winget) { return @() }
+    try {
+        $output = & $script:winget @WingetArgs 2>&1
+        return @($output | ForEach-Object { [string]$_ })
+    } catch {
+        return @()
+    }
+}
+
+# winget truncates the Id column for very long identifiers, so an exact match
+# is not always possible. A long prefix is good enough to tell two package
+# families apart.
+function Test-LineHasId {
+    param([string]$Line, [string]$Id)
+    if (-not $Line -or -not $Id) { return $false }
+    $haystack = $Line.ToLowerInvariant()
+    $needle   = $Id.ToLowerInvariant()
+    if ($haystack.Contains($needle)) { return $true }
+    if ($needle.Length -gt 24) { return $haystack.Contains($needle.Substring(0, 24)) }
+    return $false
+}
+
+function Get-InstalledState {
+    param([object[]]$Catalog)
+
+    # List every installed package, not just the ones from the winget source,
+    # so apps installed another way are still detected. If that fails (a broken
+    # Microsoft Store source is the usual reason), fall back to winget only.
+    $listLines = Get-WingetLines @('list', '--accept-source-agreements', '--disable-interactivity')
+    if (-not $listLines -or $listLines.Count -eq 0) {
+        $listLines = Get-WingetLines @('list', '--source', 'winget', '--accept-source-agreements', '--disable-interactivity')
+    }
+
+    $upgradeLines = @()
+    if ($listLines.Count -gt 0) {
+        $upgradeLines = Get-WingetLines @('upgrade', '--source', 'winget', '--accept-source-agreements', '--disable-interactivity')
+    }
+
+    $result = @{}
+    foreach ($app in $Catalog) {
+        $installed = $false
+        $upgradable = $false
+
+        if ($app.id) {
+            foreach ($line in $listLines) {
+                if (Test-LineHasId -Line $line -Id $app.id) { $installed = $true; break }
+            }
+            if ($installed) {
+                foreach ($line in $upgradeLines) {
+                    if (Test-LineHasId -Line $line -Id $app.id) { $upgradable = $true; break }
+                }
+            }
+        } elseif ($app.detect) {
+            foreach ($line in $listLines) {
+                if ($line -like ('*' + $app.detect + '*')) { $installed = $true; break }
+            }
+        }
+
+        $state = 'Not installed'
+        if ($installed -and $upgradable) { $state = 'Update available' }
+        elseif ($installed)             { $state = 'Installed' }
+
+        $result[[string]$app.name] = [pscustomobject]@{
+            App       = $app
+            Installed = $installed
+            Upgradable = $upgradable
+            State     = $state
+        }
+    }
+    return $result
+}
+
+# --------------------------------------------------------------------------
+# winget actions
+# --------------------------------------------------------------------------
+
+function Invoke-WingetAction {
+    param(
+        [Parameter(Mandatory)][string]$Label,
+        [Parameter(Mandatory)][string[]]$WingetArgs
+    )
+    Write-Rule
+    Write-Status "$Label" 'Cyan'
+    Write-Rule
+
+    $global:LASTEXITCODE = 0
+    & $script:winget @WingetArgs
+    $code = $LASTEXITCODE
+
+    Write-Host ''
+    if ($code -eq 0) {
+        Write-Status "$Label - done." 'Green'
+        return $true
+    }
+    Write-Status "$Label - winget exited with code $code." 'Yellow'
+    return $false
+}
+
+function Install-App {
+    param([object]$App)
+
+    if (-not $App.id) {
+        Write-Status "This app is not in the winget source." 'Yellow'
+        if ($App.homepage -and (Confirm 'Open the vendor download page instead?')) {
+            Start-Process $App.homepage
+        }
+        return
+    }
+
+    $ok = Invoke-WingetAction -Label ("Installing " + $App.name) -WingetArgs @(
+        'install', '--id', $App.id, '--exact', '--source', 'winget',
+        '--accept-package-agreements', '--accept-source-agreements'
+    )
+
+    if (-not $ok -and $App.homepage) {
+        Write-Host ''
+        if (Confirm 'That failed. Open the vendor download page?') {
+            Start-Process $App.homepage
+        }
+    }
+}
+
+function Uninstall-App {
+    param([object]$App)
+
+    if (-not $App.id) {
+        Write-Status 'This app cannot be removed from here; use Settings > Apps.' 'Yellow'
+        return
+    }
+
+    Invoke-WingetAction -Label ("Removing " + $App.name) -WingetArgs @(
+        'uninstall', '--id', $App.id, '--exact', '--source', 'winget'
+    ) | Out-Null
+}
+
+function Update-All {
+    Invoke-WingetAction -Label 'Updating everything' -WingetArgs @(
+        'upgrade', '--all', '--source', 'winget',
+        '--accept-package-agreements', '--accept-source-agreements'
+    ) | Out-Null
+}
+
+# --------------------------------------------------------------------------
+# Screens
+# --------------------------------------------------------------------------
+
+function Show-AppPicker {
+    param(
+        [object[]]$Catalog,
+        [string]$Title,
+        [switch]$InstalledOnly
+    )
+
+    $ordered = @()
+    foreach ($group in ($Catalog | Group-Object -Property category | Sort-Object Name)) {
+        $ordered += ,@{
+            Category = $group.Name
+            Apps     = @($group.Group)
+        }
+    }
+
+    $index = 1
+    $rows  = @()
+
+    Write-Host ''
+    Write-Status $Title 'White'
+    foreach ($group in $ordered) {
+        Write-Host ''
+        Write-Status ("  " + $group.Category) 'Cyan'
+        foreach ($app in $group.Apps) {
+            if ($InstalledOnly -and $script:State[[string]$app.name].Installed -ne $true) { continue }
+            $rows += ,@{
+                Number = $index
+                App    = $app
+            }
+            Write-Host ("   {0,3}. {1}" -f $index, $app.name)
+            $index++
+        }
+    }
+
+    if ($rows.Count -eq 0) {
+        Write-Host ''
+        Write-Status '  Nothing to show.' 'DarkGray'
+        return $null
+    }
+
+    Write-Host ''
+    $choice = Read-Number ('Choose an app [1-{0}, q to go back]: ' -f $rows.Count) 1 $rows.Count
+    if ($null -eq $choice) { return $null }
+    return $rows[$choice - 1].App
+}
+
+function Show-StatusList {
+    param([object[]]$Catalog)
+
+    $installedCount = 0
+    $updateCount   = 0
+
+    Write-Host ''
+    foreach ($group in ($Catalog | Group-Object -Property category | Sort-Object Name)) {
+        Write-Host ''
+        Write-Status ("  " + $group.Name) 'Cyan'
+        foreach ($app in $group.Group) {
+            $state = $script:State[[string]$app.name]
+            $label = $state.State
+            $color = 'DarkGray'
+            if ($label -eq 'Installed')         { $color = 'Green' }
+            if ($label -eq 'Update available')  { $color = 'Yellow' }
+
+            $id = if ($app.id) { $app.id } else { '' }
+            Write-Host ("   {0,-26} {1,-16} {2}" -f $app.name, $label, $id) -ForegroundColor $color
+
+            if ($state.Installed) { $installedCount++ }
+            if ($state.Upgradable) { $updateCount++ }
+        }
+    }
+
+    Write-Host ''
+    Write-Rule
+    Write-Status ("  {0} app(s) in the catalog, {1} installed, {2} with updates." -f $Catalog.Count, $installedCount, $updateCount) 'White'
+    Write-Rule
+}
+
+function Show-MainMenu {
+    Write-Host ''
+    Write-Status '  1. Install an app' 'White'
+    Write-Status '  2. Update all apps' 'White'
+    Write-Status '  3. Uninstall an app' 'White'
+    Write-Status '  4. List apps and status' 'White'
+    Write-Status '  5. Quit' 'White'
+    Write-Host ''
+}
+
+# --------------------------------------------------------------------------
+# Main
+# --------------------------------------------------------------------------
+
+function Invoke-Main {
+    Write-Banner
+
+    $script:winget = Get-WingetExe
+    if (-not $script:winget) {
+        if (-not (Install-Winget)) {
+            Write-Host ''
+            Write-Status 'winget could not be installed automatically.' 'Red'
+            Write-Status 'Install "App Installer" from https://aka.ms/getwinget and run this again.' 'Yellow'
+            Write-Host ''
+            return 1
+        }
+        $script:winget = Get-WingetExe
+    }
+    Write-Status ("  winget: " + (& $script:winget --version | Select-Object -First 1)) 'DarkGray'
+
+    $catalog = Get-Catalog
+    if (-not $catalog -or $catalog.Count -eq 0) {
+        Write-Status 'The app catalog is empty.' 'Red'
+        return 1
+    }
+    $script:State = Get-InstalledState -Catalog $catalog
+
+    while ($true) {
+        Show-MainMenu
+        $choice = Read-Number 'Choose an option [1-5]: ' 1 5
+        if ($null -eq $choice) {
+            Write-Host ''
+            Write-Status 'Bye.' 'Cyan'
+            return 0
+        }
+
+        switch ($choice) {
+            1 {
+                $app = Show-AppPicker -Catalog $catalog -Title 'Install an app'
+                if ($null -eq $app) { continue }
+                Write-Host ''
+                if (Confirm ("Install " + $app.name + "?")) {
+                    Install-App -App $app
+                    $script:State = Get-InstalledState -Catalog $catalog
+                }
+            }
+            2 {
+                Update-All
+                $script:State = Get-InstalledState -Catalog $catalog
+            }
+            3 {
+                $app = Show-AppPicker -Catalog $catalog -Title 'Uninstall an app' -InstalledOnly
+                if ($null -eq $app) { continue }
+                Write-Host ''
+                if (Confirm ("Remove " + $app.name + "?")) {
+                    Uninstall-App -App $app
+                    $script:State = Get-InstalledState -Catalog $catalog
+                }
+            }
+            4 {
+                Show-StatusList -Catalog $catalog
+            }
+            5 {
+                Write-Host ''
+                Write-Status 'Bye.' 'Cyan'
+                return 0
+            }
+        }
+    }
+}
+
+if (-not $NoRun) {
+    try {
+        if ([Console]::IsInputRedirected) {
+            Write-Host ''
+            Write-Status 'AppNest needs an interactive console.' 'Yellow'
+            Write-Status 'Run it in a normal PowerShell window (not a pipe or a redirect).' 'DarkGray'
+            exit 1
+        }
+        exit (Invoke-Main)
+    } catch {
+        Write-Host ''
+        Write-Status "AppNest stopped: $($_.Exception.Message)" 'Red'
+        exit 1
+    }
+}

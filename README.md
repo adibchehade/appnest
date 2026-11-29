@@ -1,0 +1,138 @@
+# AppNest
+
+A small, menu-driven front-end for the Windows Package Manager. Install, update and remove
+your everyday Windows apps from one text menu, without memorising package IDs.
+
+```
+  AppNest 1.0.0 - winget app manager
+  ============================================================
+
+    1. Install an app
+    2. Update all apps
+    3. Uninstall an app
+    4. List apps and status
+    5. Quit
+```
+
+## Run it
+
+Open PowerShell and paste:
+
+```powershell
+irm __DOMAIN__/t | iex
+```
+
+The launcher is a two-line script: it points at `apps/install.ps1` in this repository, which
+AppNest downloads and runs. Nothing is installed until you pick an app from the menu.
+
+### Read it before you run it
+
+`irm ... | iex` executes whatever the URL returns, with your permissions. The script is short
+and open source, so read it first:
+
+```powershell
+irm __DOMAIN__/t                      # shows the launcher, runs nothing
+irm __REPO_RAW__/apps/install.ps1     # shows the full installer
+```
+
+You can also run it from a clone, no piping involved:
+
+```powershell
+git clone __REPO_URL__ appnest
+powershell -ExecutionPolicy RemoteSigned -File .\appnest\apps\install.ps1
+```
+
+## What it does
+
+- **Install an app** from a catalog of ~70 apps, grouped by category
+- **Update all apps** with one `winget upgrade --all`
+- **Uninstall an app** from the same catalog
+- **Show status** for every app in the catalog: installed, not installed, or update available
+- **Bootstraps winget** if the machine does not have it yet (including Windows Server and LTSC,
+  where the App Installer package is not distributed through the Store)
+- Uses **only the official `winget` source**, so a broken Microsoft Store source does not block
+  anything
+
+Every install goes through winget. AppNest does not bundle, mirror or re-host any installer.
+
+## Requirements
+
+- Windows 10 1809 or newer
+- Windows PowerShell 5.1 or PowerShell 7+
+- `winget` is installed automatically if missing
+
+## Add an app
+
+The catalog is [`apps/apps.json`](apps/apps.json) — one JSON object per app:
+
+```json
+{ "name": "VLC", "id": "VideoLAN.VLC", "category": "Media", "homepage": "https://www.videolan.org/vlc/" }
+```
+
+| Field       | Required | Meaning                                                              |
+| ----------- | -------- | -------------------------------------------------------------------- |
+| `name`      | yes      | Shown in the menu                                                     |
+| `id`        | no       | The winget package ID. Without it, the app is listed but not installable |
+| `category`  | yes      | Heading the app is listed under                                        |
+| `homepage`  | no       | Vendor page, opened when an install fails or the app is not in winget |
+| `detect`    | no       | Text to look for in the installed-app list, for apps outside winget   |
+
+To find an ID:
+
+```powershell
+winget search <name> --source winget
+```
+
+Push the change and the catalog updates by itself — `install.ps1` fetches `apps.json` from GitHub
+at run time and caches nothing.
+
+## How the one-liner works
+
+```
+irm __DOMAIN__/t | iex
+       |
+       v
+  GET /t/                     <- this repository, served by GitHub Pages
+       |
+       v
+  irm <raw github url>/apps/install.ps1 | iex
+       |
+       v
+  install.ps1                 <- the menu
+       |
+       v
+  GET <raw github url>/apps/apps.json   <- the catalog
+```
+
+Files:
+
+| Path                     | What it is                                                      |
+| ------------------------ | --------------------------------------------------------------- |
+| `t/index.html`           | The launcher served at `/t`. It is a script, not a page           |
+| `apps/install.ps1`       | The installer and menu                                           |
+| `apps/apps.json`         | The app catalog                                                  |
+| `index.html`             | The landing page at the domain root                             |
+| `.github/workflows/pages.yml` | Publishes the site to GitHub Pages                          |
+
+## Use your own domain
+
+1. Create a `CNAME` file in the repository root containing your domain, e.g. `myapp.dev`
+2. Point the domain at GitHub Pages — for a `.dev` or apex domain:
+
+   ```
+   myapp.dev.       3600  IN  A     185.199.108.153
+   myapp.dev.       3600  IN  A     185.199.109.153
+   myapp.dev.       3600  IN  A     185.199.110.153
+   myapp.dev.       3600  IN  A     185.199.111.153
+   ```
+
+   For a subdomain such as `apps.myapp.dev`, add a `CNAME` record pointing at
+   `<owner>.github.io` instead.
+3. In **Settings → Pages**, set the source to **GitHub Actions**
+4. Update the domain in `t/index.html`, `index.html` and this README
+
+The deploy workflow copies `CNAME` into the published site automatically when the file exists.
+
+## License
+
+MIT

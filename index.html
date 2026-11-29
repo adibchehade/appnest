@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AppNest — a winget app manager for Windows</title>
+<meta name="description" content="Install, update and remove your everyday Windows apps from one menu, using winget under the hood.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%230b1220'/><path d='M9 21V11l7 5 7-5v10' fill='none' stroke='%2322d3ee' stroke-width='2.5' stroke-linejoin='round' stroke-linecap='round'/></svg>">
+<style>
+  :root {
+    --bg: #070b12;
+    --panel: #0e1626;
+    --line: #1e2b40;
+    --text: #dfe7f3;
+    --muted: #8b9bb4;
+    --accent: #22d3ee;
+    --accent-dim: #0e7490;
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    background:
+      radial-gradient(900px 500px at 12% -8%, rgba(34, 211, 238, .10), transparent 60%),
+      radial-gradient(700px 460px at 92% 4%, rgba(99, 102, 241, .10), transparent 62%),
+      var(--bg);
+    color: var(--text);
+    font: 16px/1.65 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    display: flex;
+    justify-content: center;
+  }
+  .wrap { width: 100%; max-width: 760px; padding: 72px 24px 64px; }
+  .brand { display: flex; align-items: center; gap: 12px; margin-bottom: 28px; }
+  .brand svg { flex: none; }
+  .brand b { font-size: 1.05rem; letter-spacing: .02em; }
+  .brand span { color: var(--muted); font-size: .82rem; }
+  h1 { font-size: clamp(2rem, 5.2vw, 2.9rem); line-height: 1.12; margin: 0 0 14px; letter-spacing: -.02em; }
+  h1 em { font-style: normal; color: var(--accent); }
+  .lede { color: var(--muted); font-size: 1.06rem; margin: 0 0 34px; max-width: 60ch; }
+  .command {
+    display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
+    background: var(--panel); border: 1px solid var(--line); border-radius: 12px;
+    padding: 16px 18px; margin-bottom: 14px;
+  }
+  .command code {
+    font-family: ui-monospace, SFMono-Regular, "Cascadia Mono", Consolas, monospace;
+    font-size: .95rem; color: var(--text); word-break: break-all; flex: 1 1 320px;
+  }
+  .command .ps { color: var(--accent); user-select: none; }
+  button.copy {
+    flex: none; cursor: pointer; font: inherit; font-size: .82rem;
+    background: rgba(34, 211, 238, .10); color: var(--accent);
+    border: 1px solid rgba(34, 211, 238, .35); border-radius: 8px; padding: 7px 14px;
+    transition: background .15s, border-color .15s;
+  }
+  button.copy:hover { background: rgba(34, 211, 238, .2); border-color: var(--accent); }
+  .hint { color: var(--muted); font-size: .86rem; margin: 0 0 40px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(215px, 1fr)); gap: 14px; margin-bottom: 40px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 18px 18px 16px; }
+  .card h3 { margin: 0 0 6px; font-size: .95rem; letter-spacing: .01em; }
+  .card p { margin: 0; color: var(--muted); font-size: .88rem; line-height: 1.55; }
+  .card .ico { color: var(--accent); font-size: 1.1rem; display: block; margin-bottom: 8px; }
+  section { margin-bottom: 40px; }
+  h2 { font-size: 1.05rem; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); font-weight: 600; margin: 0 0 16px; }
+  ol, ul { margin: 0; padding-left: 20px; color: var(--muted); }
+  li { margin-bottom: 7px; }
+  li b { color: var(--text); font-weight: 600; }
+  code.inline {
+    font-family: ui-monospace, SFMono-Regular, "Cascadia Mono", Consolas, monospace;
+    font-size: .86em; background: rgba(255,255,255,.05); border: 1px solid var(--line);
+    padding: 1px 6px; border-radius: 5px; color: var(--text);
+  }
+  .note {
+    background: rgba(34, 211, 238, .05); border: 1px solid var(--line);
+    border-left: 3px solid var(--accent-dim); border-radius: 8px;
+    padding: 14px 16px; color: var(--muted); font-size: .9rem;
+  }
+  .note b { color: var(--text); }
+  footer { border-top: 1px solid var(--line); padding-top: 20px; color: var(--muted); font-size: .86rem; display: flex; gap: 18px; flex-wrap: wrap; }
+  footer a { color: var(--accent); text-decoration: none; }
+  footer a:hover { text-decoration: underline; }
+  @media (max-width: 520px) { .wrap { padding: 48px 18px 48px; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="brand">
+    <svg width="34" height="34" viewBox="0 0 32 32" aria-hidden="true">
+      <rect width="32" height="32" rx="8" fill="#0e1626" stroke="#1e2b40"/>
+      <path d="M9 21V11l7 5 7-5v10" fill="none" stroke="#22d3ee" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
+    </svg>
+    <b>AppNest</b><span>winget app manager for Windows</span>
+  </div>
+
+  <h1>Your Windows apps,<br><em>one menu away</em>.</h1>
+  <p class="lede">
+    AppNest wraps the Windows Package Manager in a plain-text menu. Install, update and remove
+    the apps you actually use without memorising package IDs, and without a heavyweight installer
+    of its own.
+  </p>
+
+  <div class="command">
+    <code><span class="ps">PS></span> irm __DOMAIN__/t | iex</code>
+    <button class="copy" id="copy">Copy</button>
+  </div>
+  <p class="hint">Paste into PowerShell on Windows. It asks for admin rights once, then opens the menu.</p>
+
+  <div class="grid">
+    <div class="card">
+      <span class="ico">&#9635;</span>
+      <h3>One catalog</h3>
+      <p>Around seventy everyday apps, grouped by category and kept in a plain JSON file you can read.</p>
+    </div>
+    <div class="card">
+      <span class="ico">&#8635;</span>
+      <h3>Live status</h3>
+      <p>See what is installed and what has an update waiting before you touch anything.</p>
+    </div>
+    <div class="card">
+      <span class="ico">&#9881;</span>
+      <h3>winget all the way</h3>
+      <p>Every install goes through Microsoft's official winget source. Nothing is bundled or re-hosted.</p>
+    </div>
+  </div>
+
+  <section>
+    <h2>How it works</h2>
+    <ol>
+      <li>The one-liner fetches a small launcher from <code class="inline">/__DOMAIN__/t</code>.</li>
+      <li>The launcher pulls <code class="inline">install.ps1</code> and the app catalog from GitHub.</li>
+      <li>AppNest checks <code class="inline">winget</code> for what is installed, then draws the menu.</li>
+    </ol>
+  </section>
+
+  <section>
+    <h2>Good to know</h2>
+    <p class="note">
+      <b>Read before you pipe.</b> <code class="inline">irm ... | iex</code> runs whatever the URL
+      returns, with your permissions. This one is open source &mdash; read
+      <code class="inline">apps/install.ps1</code> before you run it, and prefer
+      <code class="inline">irm .../t</code> on its own if you want to see the script first.
+      <b>AppNest never installs anything without you picking it from the menu</b>, and it only
+      touches the apps in its own catalog.
+    </p>
+  </section>
+
+  <footer>
+    <a href="__REPO_URL__">Source on GitHub</a>
+    <a href="__REPO_URL__/blob/main/apps/apps.json">App catalog</a>
+    <a href="__REPO_URL__/blob/main/apps/install.ps1">install.ps1</a>
+  </footer>
+
+</div>
+<script>
+  document.getElementById('copy').addEventListener('click', function () {
+    var button = this;
+    var text = 'irm __DOMAIN__/t | iex';
+    navigator.clipboard.writeText(text).then(function () {
+      button.textContent = 'Copied';
+      setTimeout(function () { button.textContent = 'Copy'; }, 1600);
+    });
+  });
+</script>
+</body>
+</html>
