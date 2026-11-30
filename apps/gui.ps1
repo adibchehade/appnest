@@ -518,7 +518,8 @@ function Start-MyApps {
 
                 $cb = New-Object Windows.Controls.CheckBox
                 $cb.Content = "$($a.name)  [$($a.category)]"; $cb.IsChecked = [bool]$a.default
-                $cb.ToolTip = $(if ($a.id) { $a.id } elseif ($a.ids) { $a.ids -join ', ' } elseif ($a.portable) { $a.portable } elseif ($a.page) { $a.page } elseif ($a.store) { "Microsoft Store: $($a.store)" } elseif ($a.web) { $a.web } elseif ($a.script) { "Official install script: $($a.script)" } else { $a.installer })
+                $cb.ToolTip = $null
+                $card.ToolTip = New-AppTip $a   # the whole card shows it, name included
                 [void]$dock.Children.Add($pill); [void]$dock.Children.Add($cb)
                 $card.Child = $dock
                 $card.Cursor = 'Hand'
@@ -555,6 +556,29 @@ function Start-MyApps {
         param($sender, $e)
         if ($e.Key -eq 'Escape') { $SearchBox.Text = ''; $SearchBox.MoveFocus([System.Windows.Input.FocusNavigationDirection]::Next) }
     })
+
+    # Hover text for an app: what it is, then where it installs from
+    function New-AppTip($a) {
+        $src = if ($a.id) { "winget: $($a.id)" } elseif ($a.ids) { "winget: $($a.ids -join ', ')" } elseif ($a.portable) { $a.portable }
+               elseif ($a.page) { $a.page } elseif ($a.store) { "Microsoft Store: $($a.store)" } elseif ($a.web) { $a.web }
+               elseif ($a.script) { "Official install script: $($a.script)" } elseif ($a.githubinstaller) { "GitHub: $($a.githubinstaller)" } else { $a.installer }
+        $sp = New-Object Windows.Controls.StackPanel
+        $sp.MaxWidth = 360
+        $t1 = New-Object Windows.Controls.TextBlock
+        $t1.Text = $a.name; $t1.FontWeight = 'SemiBold'; $t1.FontSize = 13
+        [void]$sp.Children.Add($t1)
+        if ($a.desc) {
+            $t2 = New-Object Windows.Controls.TextBlock
+            $t2.Text = $a.desc; $t2.TextWrapping = 'Wrap'; $t2.Margin = '0,3,0,0'
+            [void]$sp.Children.Add($t2)
+        }
+        $t3 = New-Object Windows.Controls.TextBlock
+        $t3.Text = $src; $t3.FontSize = 11; $t3.Opacity = 0.65; $t3.TextWrapping = 'Wrap'; $t3.Margin = '0,5,0,0'
+        [void]$sp.Children.Add($t3)
+        $tt = New-Object Windows.Controls.ToolTip
+        $tt.Content = $sp
+        $tt
+    }
 
     # ---------- Home: big category tiles; hovering a tile shows its apps below ----------
     $rows = @{}
@@ -687,7 +711,8 @@ function Start-MyApps {
 
             $cb = New-Object Windows.Controls.CheckBox
             $cb.Content = $a.name; $cb.IsChecked = [bool]$a.default
-            $cb.ToolTip = $(if ($a.id) { $a.id } elseif ($a.ids) { $a.ids -join ', ' } elseif ($a.portable) { $a.portable } elseif ($a.page) { $a.page } elseif ($a.store) { "Microsoft Store: $($a.store)" } elseif ($a.web) { $a.web } elseif ($a.script) { "Official install script: $($a.script)" } else { $a.installer })
+            $cb.ToolTip = $null
+            $card.ToolTip = New-AppTip $a   # the whole card shows it, name included
             [void]$dock.Children.Add($pill)
             [void]$dock.Children.Add($cb)
             $card.Child = $dock

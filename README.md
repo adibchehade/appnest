@@ -3,7 +3,7 @@
 A card-style app installer for the Windows Package Manager. Pick a category, tick the apps you
 want, and install, update or remove them in one click, without memorising package IDs.
 
-- **Category cards** - hover a card (Browsers, Development, Media, Gaming...) to show its apps
+- **Category cards** - hover a card (Browsers, Development, Media, Downloads...) to show its apps
 - **Live status** on every app: installed, update available or not installed
 - **Install / update / uninstall** the ticked apps, or update everything on the PC
 - **Live log** of what winget is doing, and five colour themes (or Auto to follow Windows)
@@ -54,7 +54,7 @@ powershell -ExecutionPolicy RemoteSigned -File .\appnest\apps\install.ps1
 
 ## What it does
 
-- **Install an app** from a catalog of ~105 apps, grouped into 16 categories
+- **Install an app** from a catalog of ~100 apps, grouped into 14 categories
 - **Update all apps** with one `winget upgrade --all`
 - **Uninstall an app** from the same catalog
 - **Show status** for every app in the catalog: installed, not installed, or update available
