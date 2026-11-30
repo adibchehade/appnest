@@ -894,11 +894,42 @@ function Start-MyApps {
             $null
         }
         function Invoke-VendorScript($t, [string]$url, [string]$what) {
-            Log "$($t.Name): opening its official $what script in a new PowerShell window ($url). Follow it there; this window waits until it closes."
-            $cmd = "& ([scriptblock]::Create((Invoke-RestMethod '$url'))) $($t.Args)"
-            Start-Process powershell.exe -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'RemoteSigned', '-Command',
-                "$cmd; Write-Host ''; Read-Host 'Done. Press Enter to close this window'") -Wait
+            # Per-user tools (CLIs) are installed the way you would by hand: as your normal Windows user, not as
+            # administrator, in their own window that stays open so you can read the result.
+            $id      = [guid]::NewGuid().ToString('N')
+            $wrapper = Join-Path $env:TEMP "appnest-$id.ps1"
+            $done    = Join-Path $env:TEMP "appnest-$id.done"
+            $args2   = if ($t.Args) { " $($t.Args)" } else { '' }
+            $title   = "$($t.Name) - official $what script"
+            @"
+`$Host.UI.RawUI.WindowTitle = '$($title -replace "'", "''")'
+Write-Host 'AppNest is running the official $what script for $($t.Name -replace "'", "''"):' -ForegroundColor Cyan
+Write-Host '$url' -ForegroundColor DarkGray
+Write-Host ''
+& powershell.exe -NoProfile -Command "& ([scriptblock]::Create((Invoke-RestMethod '$url')))$args2"
+`$code = `$LASTEXITCODE
+Set-Content -Path '$done' -Value "`$code"
+Write-Host ''
+if (`$code -eq 0) { Write-Host 'Finished.' -ForegroundColor Green } else { Write-Host "The script ended with exit code `$code - see the messages above." -ForegroundColor Yellow }
+Read-Host 'Press Enter to close this window'
+"@ | Set-Content -Path $wrapper -Encoding UTF8
+
+            $cmd = Join-Path $env:TEMP "appnest-$id.cmd"
+            "@powershell.exe -NoProfile -ExecutionPolicy Bypass -File `"$wrapper`"" | Set-Content -Path $cmd -Encoding ASCII
+            if ($t.AsAdmin) {
+                Start-Process -FilePath cmd.exe -ArgumentList "/c `"$cmd`""
+            } else {
+                # explorer.exe starts it as the signed-in user without admin rights
+                Start-Process -FilePath "$env:WINDIR\explorer.exe" -ArgumentList "`"$cmd`""
+            }
+            Log "$($t.Name): the official $what script is running in its own window (as $(if ($t.AsAdmin) { 'administrator' } else { 'your normal user' })). Answer its questions there; AppNest waits for it."
+            $waited = 0
+            while (-not (Test-Path $done) -and $waited -lt 7200) { Start-Sleep -Seconds 2; $waited += 2 }
+            $code = if (Test-Path $done) { (Get-Content $done -Raw).Trim() } else { 'timeout' }
+            Remove-Item $wrapper, $done, $cmd -Force -ErrorAction SilentlyContinue
+            if ($code -ne '0') { Log "$($t.Name): the script ended with exit code $code. Its window shows the details." }
         }
+
         function Install-Script($t) {
             Invoke-VendorScript $t $t.Script 'install'
             if (Find-ScriptApp $t) { Log "$($t.Name): installed." } else { Log "$($t.Name): the script finished, but $($t.Name) wasn't found. Check its window for errors." }
@@ -1398,7 +1429,7 @@ function Start-MyApps {
     function Get-AppKey($app) { if ($app.id) { $app.id } else { "direct:$($app.name)" } }
     function New-Task($action, $app) {
         [pscustomobject]@{ Action = $action; Key = (Get-AppKey $app); Id = $app.id; Name = $app.name
-                           Url = $app.homepage; Installer = $(if ($app.githubinstaller) { "github:$($app.githubinstaller)" } else { $app.installer }); Args = $app.args; UninstallArgs = $app.uninstallargs; Portable = $(if ($app.github) { "github:$($app.github)" } else { $app.portable }); Asset = $app.asset; Page = $app.page; Mirrors = @($app.mirrors); Store = $app.store; Script = $app.script; UninstallScript = $app.uninstallscript; DetectPath = @($app.detectpath); DetectCmd = $app.detectcmd; Appx = $app.appx; Web = $app.web; Exe = $app.exe; Scope = $app.scope; Override = $app.override; Ids = @($app.ids | Where-Object { $_ }); Detect = $(if ($app.detect) { $app.detect } else { $app.name }) }
+                           Url = $app.homepage; Installer = $(if ($app.githubinstaller) { "github:$($app.githubinstaller)" } else { $app.installer }); Args = $app.args; UninstallArgs = $app.uninstallargs; Portable = $(if ($app.github) { "github:$($app.github)" } else { $app.portable }); Asset = $app.asset; Page = $app.page; Mirrors = @($app.mirrors); Store = $app.store; Script = $app.script; UninstallScript = $app.uninstallscript; DetectPath = @($app.detectpath); DetectCmd = $app.detectcmd; AsAdmin = [bool]$app.asadmin; Appx = $app.appx; Web = $app.web; Exe = $app.exe; Scope = $app.scope; Override = $app.override; Ids = @($app.ids | Where-Object { $_ }); Detect = $(if ($app.detect) { $app.detect } else { $app.name }) }
     }
     function Get-Selected { @($rows.Values | Where-Object { $_.Check.IsChecked } | ForEach-Object { $_.App }) }
     function Get-StatusTasks { @($apps | ForEach-Object { New-Task 'status' $_ }) }
