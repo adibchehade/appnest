@@ -15,7 +15,7 @@ function Start-MyApps {
     $AppsUrl   = "$RepoRaw/apps.json"
 
     # ---------- Started from the local copy (shortcut)? Get the latest version first ----------
-    if ($PSCommandPath -and $PSCommandPath -like "$env:ProgramData\AppNest\*" -and -not $env:APPNEST_FRESH) {
+    if ($PSCommandPath -and ($PSCommandPath -like "$env:ProgramData\AppNest\*" -or $PSCommandPath -like "$env:ProgramData\SoftservTools\*") -and -not $env:APPNEST_FRESH) {
         try {
             [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
             $new = Join-Path $env:TEMP 'AppNest-latest.ps1'
@@ -1060,6 +1060,18 @@ function Start-MyApps {
 
                 switch ($t.Action) {
 
+                    'migrate' {
+                        # Softserv Tools is now AppNest: remove its task, shortcuts and folder (the AppNest shortcut replaces them)
+                        foreach ($old in @(@('SoftservTools', 'Softserv Tools'), @('SoftServeTools', 'SoftServe Tools'), @('MyApps', 'My Apps'))) {
+                            Unregister-ScheduledTask -TaskName "$($old[0])-$env:USERNAME" -Confirm:$false -ErrorAction SilentlyContinue
+                            foreach ($folder in 'Programs', 'Desktop') {
+                                Remove-Item (Join-Path ([Environment]::GetFolderPath($folder)) "$($old[1]).lnk") -Force -ErrorAction SilentlyContinue
+                            }
+                            Remove-Item (Join-Path $env:ProgramData $old[0]) -Recurse -Force -ErrorAction SilentlyContinue
+                        }
+                        Log 'Softserv Tools is now AppNest: the old shortcut was replaced by "AppNest".'
+                    }
+
                     'shortcut' {
                         # Keep a local copy in a folder only admins can change, and a task that runs it with admin rights.
                         # No hidden window, no download-and-run in the task: just a normal script file.
@@ -1477,6 +1489,9 @@ function Start-MyApps {
     $win.Add_Loaded({
         $LogBox.AppendText("Loaded $($apps.Count) apps. Checking what's installed...`r`n")
         $startup = @([pscustomobject]@{ Action = 'wingetcheck' })
+        if (Get-ScheduledTask -TaskName "SoftservTools-$env:USERNAME" -ErrorAction SilentlyContinue) {
+            $startup += [pscustomobject]@{ Action = 'migrate' }, [pscustomobject]@{ Action = 'shortcut'; Announce = $true }
+        }
         if (Get-ScheduledTask -TaskName "AppNest-$env:USERNAME" -ErrorAction SilentlyContinue) { $startup += [pscustomobject]@{ Action = 'shortcut' } }
         Start-Work $startup
         Start-Status
