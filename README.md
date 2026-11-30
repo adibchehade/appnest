@@ -1,7 +1,16 @@
 # AppNest
 
-A small, menu-driven front-end for the Windows Package Manager. Install, update and remove
-your everyday Windows apps from one text menu, without memorising package IDs.
+A card-style app installer for the Windows Package Manager. Pick a category, tick the apps you
+want, and install, update or remove them in one click, without memorising package IDs.
+
+- **Category cards** - hover a card (Browsers, Development, Media, Gaming...) to show its apps
+- **Live status** on every app: installed, update available or not installed
+- **Install / update / uninstall** the ticked apps, or update everything on the PC
+- **Live log** of what winget is doing, and five colour themes (or Auto to follow Windows)
+- **Windows tools**: restore point, allow PowerShell scripts, classic RDP warning, optional
+  desktop shortcut that opens AppNest with admin rights and no UAC prompt
+
+On Windows without a graphical framework (Server Core) it opens the original text menu instead:
 
 ```
   AppNest 1.0.0 - winget app manager
@@ -32,7 +41,8 @@ and open source, so read it first:
 
 ```powershell
 irm https://adibchehade.github.io/appnest/t                      # shows the launcher, runs nothing
-irm https://raw.githubusercontent.com/adibchehade/appnest/main/apps/install.ps1     # shows the full installer
+irm https://raw.githubusercontent.com/adibchehade/appnest/main/apps/gui.ps1         # shows the card GUI
+irm https://raw.githubusercontent.com/adibchehade/appnest/main/apps/install.ps1     # shows the text menu
 ```
 
 You can also run it from a clone, no piping involved:
