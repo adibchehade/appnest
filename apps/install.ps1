@@ -670,7 +670,14 @@ function Install-App {
         return
     }
 
-    # 5. A web app - there is nothing to install.
+    # 5. The maker's official PowerShell install script (per-user CLI tools).
+    if ($App.script) {
+        Write-Status ("Running the official install script for " + $App.name + ": " + $App.script) 'Cyan'
+        & ([scriptblock]::Create((Invoke-RestMethod $App.script)))
+        return
+    }
+
+    # 6. A web app - there is nothing to install.
     if ($App.web) {
         Start-Process $App.web
         return

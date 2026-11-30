@@ -518,7 +518,7 @@ function Start-MyApps {
 
                 $cb = New-Object Windows.Controls.CheckBox
                 $cb.Content = "$($a.name)  [$($a.category)]"; $cb.IsChecked = [bool]$a.default
-                $cb.ToolTip = $(if ($a.id) { $a.id } elseif ($a.ids) { $a.ids -join ', ' } elseif ($a.portable) { $a.portable } elseif ($a.page) { $a.page } elseif ($a.store) { "Microsoft Store: $($a.store)" } elseif ($a.web) { $a.web } else { $a.installer })
+                $cb.ToolTip = $(if ($a.id) { $a.id } elseif ($a.ids) { $a.ids -join ', ' } elseif ($a.portable) { $a.portable } elseif ($a.page) { $a.page } elseif ($a.store) { "Microsoft Store: $($a.store)" } elseif ($a.web) { $a.web } elseif ($a.script) { "Official install script: $($a.script)" } else { $a.installer })
                 [void]$dock.Children.Add($pill); [void]$dock.Children.Add($cb)
                 $card.Child = $dock
                 $card.Cursor = 'Hand'
@@ -687,7 +687,7 @@ function Start-MyApps {
 
             $cb = New-Object Windows.Controls.CheckBox
             $cb.Content = $a.name; $cb.IsChecked = [bool]$a.default
-            $cb.ToolTip = $(if ($a.id) { $a.id } elseif ($a.ids) { $a.ids -join ', ' } elseif ($a.portable) { $a.portable } elseif ($a.page) { $a.page } elseif ($a.store) { "Microsoft Store: $($a.store)" } elseif ($a.web) { $a.web } else { $a.installer })
+            $cb.ToolTip = $(if ($a.id) { $a.id } elseif ($a.ids) { $a.ids -join ', ' } elseif ($a.portable) { $a.portable } elseif ($a.page) { $a.page } elseif ($a.store) { "Microsoft Store: $($a.store)" } elseif ($a.web) { $a.web } elseif ($a.script) { "Official install script: $($a.script)" } else { $a.installer })
             [void]$dock.Children.Add($pill)
             [void]$dock.Children.Add($cb)
             $card.Child = $dock
@@ -770,6 +770,9 @@ function Start-MyApps {
                 $has = if ($t.Appx) { Get-AppxPackage -Name $t.Appx -ErrorAction SilentlyContinue } else { Find-Uninstall $t.Detect }
                 if ($has) { return 'Installed' } else { return 'Not installed' }
             }
+            if ($t.Script) {
+                if (Find-ScriptApp $t) { return 'Installed' } else { return 'Not installed' }
+            }
             if ($t.Web) {
                 if (Test-Path (Get-WebLinks $t)[0]) { return 'Installed' } else { return 'Not installed' }
             }
@@ -847,6 +850,43 @@ function Start-MyApps {
         function Stop-Portable($t) {
             Get-Process -Name ([IO.Path]::GetFileNameWithoutExtension($t.Exe)) -ErrorAction SilentlyContinue | Stop-Process -Force
             Start-Sleep -Milliseconds 500
+        }
+
+        # Apps whose maker ships an official PowerShell install script (per-user tools such as CLIs)
+        function Update-PathFromRegistry {
+            $env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' + [Environment]::GetEnvironmentVariable('Path', 'User')
+        }
+        function Find-ScriptApp($t) {
+            foreach ($p in @($t.DetectPath | Where-Object { $_ })) {
+                $x = [Environment]::ExpandEnvironmentVariables($p)
+                if (Test-Path $x) { return $x }
+            }
+            if ($t.DetectCmd) {
+                Update-PathFromRegistry
+                $c = Get-Command $t.DetectCmd -ErrorAction SilentlyContinue | Select-Object -First 1
+                if ($c) { return $c.Source }
+            }
+            $null
+        }
+        function Invoke-VendorScript($t, [string]$url, [string]$what) {
+            Log "$($t.Name): opening its official $what script in a new PowerShell window ($url). Follow it there; this window waits until it closes."
+            $cmd = "& ([scriptblock]::Create((Invoke-RestMethod '$url'))) $($t.Args)"
+            Start-Process powershell.exe -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'RemoteSigned', '-Command',
+                "$cmd; Write-Host ''; Read-Host 'Done. Press Enter to close this window'") -Wait
+        }
+        function Install-Script($t) {
+            Invoke-VendorScript $t $t.Script 'install'
+            if (Find-ScriptApp $t) { Log "$($t.Name): installed." } else { Log "$($t.Name): the script finished, but $($t.Name) wasn't found. Check its window for errors." }
+        }
+        function Uninstall-Script($t) {
+            $where = Find-ScriptApp $t
+            if (-not $where) { Log "$($t.Name): not installed."; return }
+            if ($t.UninstallScript) {
+                Invoke-VendorScript $t $t.UninstallScript 'uninstall'
+                if (Find-ScriptApp $t) { Log "$($t.Name): still installed - check its window." } else { Log "$($t.Name): removed." }
+            } else {
+                Log "$($t.Name): its maker doesn't provide an uninstaller. It's installed at $where - delete that file to remove it."
+            }
         }
 
         # Microsoft Store apps (through winget's msstore source)
@@ -1172,6 +1212,7 @@ function Start-MyApps {
 
                     'install' {
                         $sync.Status[$t.Key] = 'Installing...'
+                        if ($t.Script)    { Install-Script $t; $sync.Status[$t.Key] = Get-State $t; break }
                         if ($t.Store)     { Install-Store $t; $sync.Status[$t.Key] = Get-State $t; break }
                         if ($t.Web)       { Install-Web $t; $sync.Status[$t.Key] = Get-State $t; break }
                         if ($t.Portable)  { Install-Portable $t; $sync.Status[$t.Key] = Get-State $t; break }
@@ -1200,6 +1241,7 @@ function Start-MyApps {
 
                     'update' {
                         $sync.Status[$t.Key] = 'Updating...'
+                        if ($t.Script)    { Install-Script $t; $sync.Status[$t.Key] = Get-State $t; break }
                         if ($t.Store)     { Install-Store $t; $sync.Status[$t.Key] = Get-State $t; break }
                         if ($t.Web)       { Install-Web $t; $sync.Status[$t.Key] = Get-State $t; break }
                         if ($t.Portable)  { Install-Portable $t; $sync.Status[$t.Key] = Get-State $t; break }
@@ -1230,6 +1272,7 @@ function Start-MyApps {
 
                     'uninstall' {
                         $sync.Status[$t.Key] = 'Removing...'
+                        if ($t.Script)    { Uninstall-Script $t; $sync.Status[$t.Key] = Get-State $t; break }
                         if ($t.Store)     { Uninstall-Store $t; $sync.Status[$t.Key] = Get-State $t; break }
                         if ($t.Web)       { Uninstall-Web $t; $sync.Status[$t.Key] = Get-State $t; break }
                         if ($t.Portable)  { Uninstall-Portable $t; $sync.Status[$t.Key] = Get-State $t; break }
@@ -1330,7 +1373,7 @@ function Start-MyApps {
     function Get-AppKey($app) { if ($app.id) { $app.id } else { "direct:$($app.name)" } }
     function New-Task($action, $app) {
         [pscustomobject]@{ Action = $action; Key = (Get-AppKey $app); Id = $app.id; Name = $app.name
-                           Url = $app.homepage; Installer = $(if ($app.githubinstaller) { "github:$($app.githubinstaller)" } else { $app.installer }); Args = $app.args; UninstallArgs = $app.uninstallargs; Portable = $(if ($app.github) { "github:$($app.github)" } else { $app.portable }); Asset = $app.asset; Page = $app.page; Mirrors = @($app.mirrors); Store = $app.store; Appx = $app.appx; Web = $app.web; Exe = $app.exe; Scope = $app.scope; Override = $app.override; Ids = @($app.ids | Where-Object { $_ }); Detect = $(if ($app.detect) { $app.detect } else { $app.name }) }
+                           Url = $app.homepage; Installer = $(if ($app.githubinstaller) { "github:$($app.githubinstaller)" } else { $app.installer }); Args = $app.args; UninstallArgs = $app.uninstallargs; Portable = $(if ($app.github) { "github:$($app.github)" } else { $app.portable }); Asset = $app.asset; Page = $app.page; Mirrors = @($app.mirrors); Store = $app.store; Script = $app.script; UninstallScript = $app.uninstallscript; DetectPath = @($app.detectpath); DetectCmd = $app.detectcmd; Appx = $app.appx; Web = $app.web; Exe = $app.exe; Scope = $app.scope; Override = $app.override; Ids = @($app.ids | Where-Object { $_ }); Detect = $(if ($app.detect) { $app.detect } else { $app.name }) }
     }
     function Get-Selected { @($rows.Values | Where-Object { $_.Check.IsChecked } | ForEach-Object { $_.App }) }
     function Get-StatusTasks { @($apps | ForEach-Object { New-Task 'status' $_ }) }

@@ -1,5 +1,7 @@
 [
   { "name": "Claude",                "id": "Anthropic.Claude",                 "category": "AI",                   "homepage": "https://claude.ai/download" },
+  { "name": "Free Claude Code",      "category": "AI", "script": "https://raw.githubusercontent.com/Alishahryar1/free-claude-code/main/scripts/install.ps1", "uninstallscript": "https://raw.githubusercontent.com/Alishahryar1/free-claude-code/main/scripts/uninstall.ps1", "detectcmd": "fcc-server", "detectpath": ["%USERPROFILE%\\.local\\bin\\fcc-server.exe"], "homepage": "https://github.com/Alishahryar1/free-claude-code" },
+  { "name": "Grok Build (xAI CLI)",  "category": "AI", "script": "https://x.ai/cli/install.ps1", "detectcmd": "grok", "homepage": "https://github.com/xai-org/grok-build" },
 
   { "name": "GoLogin",               "id": "Gologin.Gologin",                  "category": "Antidetect Browsers",  "homepage": "https://gologin.com/download/" },
   { "name": "AdsPower",              "id": "AdsPower.AdsPower",                "category": "Antidetect Browsers",  "homepage": "https://www.adspower.com/download" },
