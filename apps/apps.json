@@ -83,6 +83,7 @@
   {"name": "Telegram", "id": "Telegram.TelegramDesktop", "category": "Communication", "homepage": "https://desktop.telegram.org/", "desc": "Fast, cloud-based messaging app (desktop version)."},
   {"name": "Microsoft Outlook", "id": "Microsoft.Outlook", "category": "Communication", "homepage": "https://www.microsoft.com/microsoft-365/outlook/outlook-for-windows", "desc": "The new Outlook for Windows: email and calendar."},
   {"name": "NectarLink", "category": "Communication", "githubinstaller": "thtbee/nectarlink", "asset": "^Nectarlink-[\\d.]+-x64-setup\\.exe$", "args": "/S", "detect": "NectarLink", "homepage": "https://github.com/thtbee/nectarlink", "desc": "Links your Android phone to the PC: notifications, messages, calls, clipboard, files, photos and screen mirroring. Free, open source, no account or cloud."},
+  {"name": "LocalSend", "id": "LocalSend.LocalSend", "category": "Communication", "homepage": "https://localsend.org", "desc": "Send files, photos and text between PC, iPhone and Android over your Wi-Fi, like AirDrop. Free, open source, no account."},
 
   {"name": "AnyDesk", "id": "AnyDesk.AnyDesk", "category": "Remote Desktop", "homepage": "https://anydesk.com/download", "desc": "Remote desktop: control another PC or give remote support."},
   {"name": "UltraViewer", "id": "DucFabulous.UltraViewer", "category": "Remote Desktop", "homepage": "https://www.ultraviewer.net/en/download.html", "desc": "Free remote desktop and support tool, popular in Asia."},
@@ -111,5 +112,6 @@
   {"name": "Sysinternals Suite", "id": "Microsoft.Sysinternals.Suite", "category": "Utilities", "homepage": "https://learn.microsoft.com/sysinternals/downloads", "desc": "Microsoft's advanced troubleshooting tools (Process Explorer, Autoruns...)."},
   {"name": "Revo Uninstaller", "id": "RevoUninstaller.RevoUninstaller", "category": "Utilities", "homepage": "https://www.revouninstaller.com/", "desc": "Uninstaller that also removes leftover files and registry entries."},
   {"name": "Geek Uninstaller", "id": "GeekUninstaller.GeekUninstaller", "category": "Utilities", "homepage": "https://geekuninstaller.com/", "desc": "Small, fast uninstaller that cleans leftovers."},
-  {"name": "CCleaner", "id": "Piriform.CCleaner", "category": "Utilities", "homepage": "https://www.ccleaner.com/ccleaner/download", "desc": "PC cleaner; the Pro version adds driver and software updates."}
+  {"name": "CCleaner", "id": "Piriform.CCleaner", "category": "Utilities", "homepage": "https://www.ccleaner.com/ccleaner/download", "desc": "PC cleaner; the Pro version adds driver and software updates."},
+  {"name": "Komi Store", "category": "Utilities", "githubinstaller": "komi-store/komi-store", "asset": "\\.msi$", "detect": "Komi", "homepage": "https://github.com/komi-store/komi-store", "desc": "App store for open-source apps released on GitHub, Codeberg and other forges: browse, install and update them."}
 ]
