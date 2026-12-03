@@ -670,6 +670,18 @@ function Install-App {
         return
     }
 
+    # 5b. A zip with its own setup program (latest GitHub release).
+    if ($App.zipsetup) {
+        $asset = Get-GitHubReleaseAsset -Repo $App.zipsetup -Pattern $App.asset
+        if (-not $asset) { Write-Status 'No release found.' 'Yellow'; return }
+        $zip = Join-Path $env:TEMP 'appnest-zipsetup.zip'; $dir = Join-Path $env:LOCALAPPDATA ('AppNest\' + $App.name)
+        Invoke-WebRequest -Uri $asset.Url -OutFile $zip -UseBasicParsing
+        Expand-Archive -Path $zip -DestinationPath $dir -Force
+        $exe = Get-ChildItem $dir -Recurse -Filter $App.run -File | Select-Object -First 1
+        if ($exe) { Start-Process -FilePath $exe.FullName -Wait } else { Write-Status ($App.run + ' not found in the download.') 'Yellow' }
+        return
+    }
+
     # 5. The maker's official PowerShell install script (per-user CLI tools).
     if ($App.script) {
         Write-Status ("Running the official install script for " + $App.name + ": " + $App.script) 'Cyan'

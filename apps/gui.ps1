@@ -561,7 +561,7 @@ function Start-MyApps {
     function New-AppTip($a) {
         $src = if ($a.id) { "winget: $($a.id)" } elseif ($a.ids) { "winget: $($a.ids -join ', ')" } elseif ($a.portable) { $a.portable }
                elseif ($a.page) { $a.page } elseif ($a.store) { "Microsoft Store: $($a.store)" } elseif ($a.web) { $a.web }
-               elseif ($a.script) { "Official install script: $($a.script)" } elseif ($a.githubinstaller) { "GitHub: $($a.githubinstaller)" } else { $a.installer }
+               elseif ($a.script) { "Official install script: $($a.script)" } elseif ($a.githubinstaller) { "GitHub: $($a.githubinstaller)" } elseif ($a.zipsetup) { "GitHub: $($a.zipsetup) ($($a.run))" } else { $a.installer }
         $sp = New-Object Windows.Controls.StackPanel
         $sp.MaxWidth = 360
         $t1 = New-Object Windows.Controls.TextBlock
@@ -795,7 +795,7 @@ function Start-MyApps {
                 $has = if ($t.Appx) { Get-AppxPackage -Name $t.Appx -ErrorAction SilentlyContinue } else { Find-Uninstall $t.Detect }
                 if ($has) { return 'Installed' } else { return 'Not installed' }
             }
-            if ($t.Script) {
+            if ($t.Script -or $t.ZipSetup) {
                 if (Find-ScriptApp $t) { return 'Installed' } else { return 'Not installed' }
             }
             if ($t.Web) {
@@ -943,6 +943,38 @@ Read-Host 'Press Enter to close this window'
             } else {
                 Log "$($t.Name): its maker doesn't provide an uninstaller. It's installed at $where - delete that file to remove it."
             }
+        }
+
+        # Apps shipped as a zip with their own setup program (latest GitHub release): extract it and open
+        # the setup as your normal user, the way you would by hand. The same setup handles update and uninstall.
+        function Open-ZipSetup($t, [string]$what) {
+            $url = Get-GitHubAsset $t.ZipSetup $t.Asset $t.Name
+            if (-not $url) { return }
+            $dir = Join-Path $env:LOCALAPPDATA ("AppNest\" + ($t.Name -replace '[^\w\- ]', ''))
+            $zip = Join-Path $env:TEMP (($t.Name -replace '[^\w]', '') + '.zip')
+            Log "Downloading $($t.Name)..."
+            try {
+                [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+                Invoke-WebRequest -Uri $url -OutFile $zip -UseBasicParsing -ErrorAction Stop
+                if (Test-Path $dir) { Remove-Item $dir -Recurse -Force -ErrorAction SilentlyContinue }
+                Expand-Archive -Path $zip -DestinationPath $dir -Force -ErrorAction Stop
+            } catch { Log "$($t.Name): download or extract failed: $($_.Exception.Message)"; return }
+            finally { Remove-Item $zip -Force -ErrorAction SilentlyContinue }
+            $exe = Get-ChildItem $dir -Recurse -Filter $t.Run -File -ErrorAction SilentlyContinue | Select-Object -First 1
+            if (-not $exe) { Log "$($t.Name): $($t.Run) wasn't found in the download."; return }
+            Get-ChildItem $dir -Recurse -File | Unblock-File -ErrorAction SilentlyContinue
+            $sig = Get-AuthenticodeSignature $exe.FullName
+            if ($sig.Status -eq 'Valid') {
+                $who = $sig.SignerCertificate.Subject -replace '^CN="?([^,"]+).*', '$1'
+                Log "$($t.Name): signed by $who."
+            } else { Log "$($t.Name): not code-signed; downloaded from the project's official GitHub release." }
+            Log "$($t.Name): opening $($t.Run) as your normal user - $what in its window. AppNest waits until you close it."
+            Start-Process -FilePath "$env:WINDIR\explorer.exe" -ArgumentList "`"$($exe.FullName)`""
+            $pn = [IO.Path]::GetFileNameWithoutExtension($t.Run)
+            $w = 0
+            while (-not (Get-Process -Name $pn -ErrorAction SilentlyContinue) -and $w -lt 60) { Start-Sleep -Seconds 1; $w++ }
+            while ((Get-Process -Name $pn -ErrorAction SilentlyContinue) -and $w -lt 7200) { Start-Sleep -Seconds 2; $w += 2 }
+            if (Find-ScriptApp $t) { Log "$($t.Name): installed." } else { Log "$($t.Name): not installed." }
         }
 
         # Microsoft Store apps (through winget's msstore source)
@@ -1268,6 +1300,7 @@ Read-Host 'Press Enter to close this window'
 
                     'install' {
                         $sync.Status[$t.Key] = 'Installing...'
+                        if ($t.ZipSetup)  { Open-ZipSetup $t 'choose Install (or Update)'; $sync.Status[$t.Key] = Get-State $t; break }
                         if ($t.Script)    { Install-Script $t; $sync.Status[$t.Key] = Get-State $t; break }
                         if ($t.Store)     { Install-Store $t; $sync.Status[$t.Key] = Get-State $t; break }
                         if ($t.Web)       { Install-Web $t; $sync.Status[$t.Key] = Get-State $t; break }
@@ -1297,6 +1330,7 @@ Read-Host 'Press Enter to close this window'
 
                     'update' {
                         $sync.Status[$t.Key] = 'Updating...'
+                        if ($t.ZipSetup)  { Open-ZipSetup $t 'choose Install (or Update)'; $sync.Status[$t.Key] = Get-State $t; break }
                         if ($t.Script)    { Install-Script $t; $sync.Status[$t.Key] = Get-State $t; break }
                         if ($t.Store)     { Install-Store $t; $sync.Status[$t.Key] = Get-State $t; break }
                         if ($t.Web)       { Install-Web $t; $sync.Status[$t.Key] = Get-State $t; break }
@@ -1328,6 +1362,7 @@ Read-Host 'Press Enter to close this window'
 
                     'uninstall' {
                         $sync.Status[$t.Key] = 'Removing...'
+                        if ($t.ZipSetup)  { Open-ZipSetup $t 'choose Uninstall'; $sync.Status[$t.Key] = Get-State $t; break }
                         if ($t.Script)    { Uninstall-Script $t; $sync.Status[$t.Key] = Get-State $t; break }
                         if ($t.Store)     { Uninstall-Store $t; $sync.Status[$t.Key] = Get-State $t; break }
                         if ($t.Web)       { Uninstall-Web $t; $sync.Status[$t.Key] = Get-State $t; break }
@@ -1429,7 +1464,7 @@ Read-Host 'Press Enter to close this window'
     function Get-AppKey($app) { if ($app.id) { $app.id } else { "direct:$($app.name)" } }
     function New-Task($action, $app) {
         [pscustomobject]@{ Action = $action; Key = (Get-AppKey $app); Id = $app.id; Name = $app.name
-                           Url = $app.homepage; Installer = $(if ($app.githubinstaller) { "github:$($app.githubinstaller)" } else { $app.installer }); Args = $app.args; UninstallArgs = $app.uninstallargs; Portable = $(if ($app.github) { "github:$($app.github)" } else { $app.portable }); Asset = $app.asset; Page = $app.page; Mirrors = @($app.mirrors); Store = $app.store; Script = $app.script; UninstallScript = $app.uninstallscript; DetectPath = @($app.detectpath); DetectCmd = $app.detectcmd; AsAdmin = [bool]$app.asadmin; Appx = $app.appx; Web = $app.web; Exe = $app.exe; Scope = $app.scope; Override = $app.override; Ids = @($app.ids | Where-Object { $_ }); Detect = $(if ($app.detect) { $app.detect } else { $app.name }) }
+                           Url = $app.homepage; Installer = $(if ($app.githubinstaller) { "github:$($app.githubinstaller)" } else { $app.installer }); Args = $app.args; UninstallArgs = $app.uninstallargs; Portable = $(if ($app.github) { "github:$($app.github)" } else { $app.portable }); Asset = $app.asset; Page = $app.page; Mirrors = @($app.mirrors); Store = $app.store; Script = $app.script; UninstallScript = $app.uninstallscript; DetectPath = @($app.detectpath); DetectCmd = $app.detectcmd; ZipSetup = $app.zipsetup; Run = $app.run; AsAdmin = [bool]$app.asadmin; Appx = $app.appx; Web = $app.web; Exe = $app.exe; Scope = $app.scope; Override = $app.override; Ids = @($app.ids | Where-Object { $_ }); Detect = $(if ($app.detect) { $app.detect } else { $app.name }) }
     }
     function Get-Selected { @($rows.Values | Where-Object { $_.Check.IsChecked } | ForEach-Object { $_.App }) }
     function Get-StatusTasks { @($apps | ForEach-Object { New-Task 'status' $_ }) }
