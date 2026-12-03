@@ -82,6 +82,7 @@
   {"name": "Slack", "id": "SlackTechnologies.Slack", "category": "Communication", "homepage": "https://slack.com/downloads/windows", "desc": "Team messaging and collaboration."},
   {"name": "Telegram", "id": "Telegram.TelegramDesktop", "category": "Communication", "homepage": "https://desktop.telegram.org/", "desc": "Fast, cloud-based messaging app (desktop version)."},
   {"name": "Microsoft Outlook", "id": "Microsoft.Outlook", "category": "Communication", "homepage": "https://www.microsoft.com/microsoft-365/outlook/outlook-for-windows", "desc": "The new Outlook for Windows: email and calendar."},
+  {"name": "NectarLink", "category": "Communication", "githubinstaller": "thtbee/nectarlink", "asset": "^Nectarlink-[\\d.]+-x64-setup\\.exe$", "args": "/S", "detect": "NectarLink", "homepage": "https://github.com/thtbee/nectarlink", "desc": "Links your Android phone to the PC: notifications, messages, calls, clipboard, files, photos and screen mirroring. Free, open source, no account or cloud."},
 
   {"name": "AnyDesk", "id": "AnyDesk.AnyDesk", "category": "Remote Desktop", "homepage": "https://anydesk.com/download", "desc": "Remote desktop: control another PC or give remote support."},
   {"name": "UltraViewer", "id": "DucFabulous.UltraViewer", "category": "Remote Desktop", "homepage": "https://www.ultraviewer.net/en/download.html", "desc": "Free remote desktop and support tool, popular in Asia."},
