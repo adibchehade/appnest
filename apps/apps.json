@@ -66,6 +66,7 @@
   {"name": "Proxifier", "id": "VentoByte.Proxifier", "category": "Network", "homepage": "https://www.proxifier.com/download/", "desc": "Routes any app's traffic through a proxy server (paid, trial available)."},
   {"name": "OpenVPN", "id": "OpenVPNTechnologies.OpenVPN", "category": "Network", "homepage": "https://openvpn.net/community-downloads/", "desc": "Official OpenVPN client for connecting to VPN servers with .ovpn files."},
   {"name": "9Proxy", "category": "Network", "detect": "9proxy", "installer": "https://static.9proxy-cdn.net/download/latest/windows/9proxy-windows-installer.exe", "homepage": "https://9proxy.com", "desc": "Residential proxy client from 9Proxy."},
+  {"name": "Hiddify", "id": "Hiddify.Next", "category": "Network", "homepage": "https://hiddify.com", "desc": "Free, open-source proxy/VPN client (sing-box based): imports subscription links and supports VLESS, VMess, Reality, Trojan, Shadowsocks, Hysteria and WireGuard."},
 
   {"name": "Obsidian", "id": "Obsidian.Obsidian", "category": "Productivity", "homepage": "https://obsidian.md/", "desc": "Markdown note-taking and personal knowledge base."},
   {"name": "Logseq", "id": "Logseq.Logseq", "category": "Productivity", "homepage": "https://logseq.com/", "desc": "Open-source outliner and knowledge base with daily journals."},
